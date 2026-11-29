@@ -702,7 +702,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "10.5";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "10.6";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -1835,6 +1835,8 @@ async function loadAll() {
   }
   setTracks([...legacyAll(), ...fresh]);
   if (fb) { tipsReady = true; tipWhenReady(); exampleArrived(); }
+  // Står bruksområdene åpne mens eksemplene lastes, tegnes de på nytt, så de ikke ser ut til å mangle (10.6)
+  if ($("help-bg").classList.contains("show") && !helpPick) openHelp();
 }
 
 // ================= Firebase =================
@@ -3526,13 +3528,21 @@ function playExample(u, { auto = false } = {}) {
   else play(t);
   toast(`${u.ico} Eksempel på «${u.h}»`, 3500);
 }
+// 10.6: endrer bare dette ene bruksområdet i databasen. Før ble hele lista skrevet over med det appen hadde lastet,
+// så et valg gjort før eksemplene var lastet kunne slette alle de andre.
 async function setExample(u, t) {
   const next = { ...tipsCfg }; if (t) next[u.id] = t.id; else delete next[u.id];
-  try { await fb.setDoc(fb.doc(fb.db, "sp_config", "tips"), { ex: next }); tipsCfg = next; toast(t ? `💡 «${t.title || "Sporet"}» er nå eksempel for «${u.h}».` : `Eksempelet for «${u.h}» er fjernet.`, 4000); }
+  const ref = fb.doc(fb.db, "sp_config", "tips");
+  try {
+    try { await fb.updateDoc(ref, { [`ex.${u.id}`]: t ? t.id : fb.deleteField() }); }
+    catch (e) { if (e.code !== "not-found") throw e; await fb.setDoc(ref, { ex: t ? { [u.id]: t.id } : {} }, { merge: true }); }
+    const c = await fb.getDoc(ref); tipsCfg = c.exists() ? c.data().ex || {} : next; toast(t ? `💡 «${t.title || "Sporet"}» er nå eksempel for «${u.h}».` : `Eksempelet for «${u.h}» er fjernet.`, 4000); }
   catch (e) { toast("Kunne ikke lagre: " + (e.code || e.message), 6000); }
 }
 // Under «?»: bruksområdene ordnet etter modus. Med pickFor velger admin hvilket bruksområde et spor er eksempel for.
+let helpPick = null;
 function openHelp({ pickFor = null } = {}) {
+  helpPick = pickFor;
   const box = $("help");
   const visible = USE_CASES.filter(u => !u.official || canOfficial() || isAdmin());
   const ucHtml = u => {
