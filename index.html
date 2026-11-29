@@ -702,7 +702,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "10.3";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "10.4";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -3660,7 +3660,9 @@ function showUpdate() {
   b.textContent = `Ny versjon ${newVersion} – trykk for å oppdatere`; b.classList.add("show");
 }
 $("upd").onclick = () => {
-  const q = new URLSearchParams(location.search); q.set("v", newVersion.replace(/\D/g, ""));
+  // 10.4: en unik adresse hver gang. Med bare ?v=103 kunne Safari vise en gammel kopi av akkurat den adressen (lagret i opptil 10 min),
+  // og da kom meldingen igjen og igjen.
+  const q = new URLSearchParams(location.search); q.set("v", newVersion.replace(/\D/g, "")); q.set("t", Date.now().toString(36));
   location.href = location.pathname + "?" + q.toString();
 };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
