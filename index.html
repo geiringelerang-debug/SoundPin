@@ -702,7 +702,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "10.4";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "10.5";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -1834,7 +1834,7 @@ async function loadAll() {
     catch (e) { console.warn("Eksempelspor ikke lastet", e.code || e); }
   }
   setTracks([...legacyAll(), ...fresh]);
-  if (fb) tipWhenReady();
+  if (fb) { tipsReady = true; tipWhenReady(); exampleArrived(); }
 }
 
 // ================= Firebase =================
@@ -3428,7 +3428,8 @@ const SCENES = [
     <p class="hint">Hør gjennom før du lagrer, ta opp på nytt, eller skriv i stedet.</p></div>`
 ];
 function closeIntro() { clearTimeout(showcase.t); store.set("sp-intro-off", $("in-off").checked); $("spw-guide").classList.remove("show"); }
-$("in-skip").onclick = () => { unlockAudio(); closeIntro(); setTimeout(showTeaser, 400); };
+// 10.4: tipset vises først når eksemplene er lastet. Trykket man «Hopp over» raskt, kom tipset før – uten ▶ og uten avspilling.
+$("in-skip").onclick = () => { unlockAudio(); closeIntro(); setTimeout(showTeaser, tipsReady ? 400 : 9000); };
 $("in-prev").onclick = () => showIntro(introAt - 1);
 $("in-next").onclick = () => { if (INTRO[introAt].last) { closeIntro(); openHelp(); } else showIntro(introAt + 1); };
 // Sveip mellom sidene
@@ -3497,6 +3498,7 @@ const USE_CASES = [
     how: "Ny sekvens med tidtaking · radius fra 20 m · merke seiling", preset: { seq: "Regatta", timed: true, cats: ["nature"], tags: ["seiling"], radius: 50 } }
 ];
 const ucById = id => USE_CASES.find(u => u.id === id);
+let tipsReady = false;               // sporene og eksempelvalgene er lastet (10.4)
 let tipsCfg = {};                   // bruksområde-id → spor-id (eksempel valgt av admin)
 // Spor som kan brukes som eksempel: delt med alle, ikke skjult, gyldig, ikke meldt og ikke privat-merket
 const exampleOk = t => !!t && playable(t) && inForce(t) && !flagHidden(t) && accessOf(t) !== "hidden" && (t.legacy || t.visibility === "public") && !isHiddenByDefault(t) && !isMuted(t) && !t.seqId;
@@ -3621,7 +3623,7 @@ function showTeaser() {
   $("ts-ex").classList.remove("pulse");
   $("spw-hint").classList.add("show");
   // 10.3: eksemplet spilles av seg selv når lyden er låst opp (etter et trykk). Ellers starter det ved første trykk på kortet.
-  TS.waiting = false;
+  TS.waiting = false; TS.tried = !!exampleFor(u);
   if (exampleFor(u) && !store.get("sp-tips-noauto", false)) {
     if (audioUnlocked) setTimeout(() => { if ($("spw-hint").classList.contains("show") && !current) playExample(u, { auto: true }); }, 700);
     else { TS.waiting = true; $("ts-ex").classList.add("pulse"); }
@@ -3631,6 +3633,15 @@ $("spw-hint").addEventListener("click", e => {
   if (!TS.waiting || e.target.closest("button")) return;
   TS.waiting = false; $("ts-ex").classList.remove("pulse"); unlockAudio(); playExample(TS.u, { auto: true });
 });
+// Kom eksemplene etter at tipset ble vist (tregt nett), får tipset ▶ og avspilling likevel
+function exampleArrived() {
+  const u = TS.u;
+  if (!TS.shown || TS.tried || !u || !$("spw-hint").classList.contains("show") || !exampleFor(u)) return;
+  TS.tried = true; $("ts-ex").style.display = "";
+  if (store.get("sp-tips-noauto", false)) return;
+  if (audioUnlocked) { if (!current) playExample(u, { auto: true }); }
+  else { TS.waiting = true; $("ts-ex").classList.add("pulse"); }
+}
 function hideTeaser() { $("spw-hint").classList.remove("show"); }
 $("ts-x").onclick = e => { e.stopPropagation(); hideTeaser(); };
 $("ts-go").onclick = () => { hideTeaser(); if (TS.u) tryUseCase(TS.u); };
