@@ -24,7 +24,18 @@
     box-shadow: 0 1px 6px #0002;
   }
   .row { display: flex; align-items: center; gap: .4rem; }
-  h1 { font-size: 1.15rem; margin: 0; flex: 1; letter-spacing: -.01em; }
+  h1 { font-size: 1.15rem; margin: 0; flex: 1 1 auto; min-width: 0; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; }
+  header .row > button, #mapbtn { padding: .4rem .5rem; flex: none; }
+  #modes { flex: none; }
+  #me-btn { margin-left: auto; }
+  h1 .short { display: none; }
+  @media (max-width: 400px) { h1 .long { display: none; } h1 .short { display: inline; } header .row { gap: .3rem; } #modes button { padding: .4rem .45rem; } }
+  @media (max-width: 340px) { header { padding-left: .5rem; padding-right: .5rem; } #modes button { padding: .35rem .35rem; font-size: .9rem; } }
+  #mapsel { position: relative; flex: none; }
+  #mapmenu { display: none; position: absolute; right: 0; top: calc(100% + .35rem); background: #fff; border-radius: 14px; box-shadow: 0 4px 16px #0003; padding: .35rem; z-index: 1100; min-width: 150px; }
+  #mapmenu.show { display: flex; flex-direction: column; gap: .25rem; }
+  #mapmenu button { text-align: left; background: transparent; padding: .5rem .7rem; }
+  #mapmenu button.on { background: var(--accent); color: #fff; }
   h1 span { color: var(--accent); }
   button {
     font: inherit; font-size: .9rem; border: 0; border-radius: 999px; padding: .5rem .85rem;
@@ -310,6 +321,42 @@
   .show-uc .m { font-size: .8rem; color: var(--muted); margin-top: .3rem; }
   .show-uc .pop { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1); }
   @keyframes pop { from { opacity: 0; transform: scale(.4) translateY(10px); } to { opacity: 1; transform: none; } }
+  /* Introduksjonens forside: tre scener */
+  #spw-stage { min-height: 250px; cursor: pointer; text-align: center; }
+  #spw-stage h3 { margin: .5rem 0 .2rem; font-size: 1.15rem; color: var(--accent); }
+  #spw-stage p { margin: .2rem 0; }
+  .spw-steps { display: flex; justify-content: center; gap: .4rem; margin: .2rem 0 .3rem; }
+  .spw-steps i { width: 22px; height: 4px; border-radius: 2px; background: #ddd; }
+  .spw-steps i.on { background: var(--accent); }
+  .sc { animation: scin .5s ease-out; }
+  @keyframes scin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .sc-pic { position: relative; height: 140px; margin: 0 auto; max-width: 280px; }
+  .sc1 .h { position: absolute; left: 50%; bottom: 10px; font-size: 3.4rem; transform: translateX(-50%); }
+  .sc1 .pin { position: absolute; left: 50%; top: 0; font-size: 1.8rem; transform: translateX(-50%); animation: pinpop 4.8s ease-out both; }
+  .sc1 .walker { position: absolute; bottom: 8px; font-size: 2.2rem; animation: walk 4.8s linear both; transform: scaleX(-1); }
+  .sc1 .w { position: absolute; left: 50%; top: 18px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; border: 3px solid var(--accent); opacity: 0; }
+  .sc1 .w1 { animation: wave 1.4s ease-out 1.8s 3; } .sc1 .w2 { animation: wave 1.4s ease-out 2.5s 3; }
+  @keyframes walk { from { left: -10%; } to { left: 95%; } }
+  @keyframes pinpop { 0%, 30% { transform: translateX(-50%) scale(.6); opacity: .3; } 40% { transform: translateX(-50%) scale(1.3); opacity: 1; } 50%, 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+  @keyframes wave { from { transform: scale(.6); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+  .sc2 .sc-pic { height: 180px; }
+  .sc2 .rg { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 3px solid #ddd; transform: translate(-50%, -50%); display: flex; justify-content: center; opacity: .35; }
+  .sc2 .rg b { font-size: .8rem; background: #fff; padding: 0 .3rem; margin-top: -.6rem; height: 1.1rem; white-space: nowrap; }
+  .sc2 .r1 { width: 64px; height: 64px; animation: lit .5s ease-out .3s forwards; }
+  .sc2 .r1 b { margin-top: 1.4rem; }
+  .sc2 .r2 { width: 118px; height: 118px; animation: lit .5s ease-out 1.4s forwards; }
+  .sc2 .r3 { width: 170px; height: 170px; animation: lit .5s ease-out 2.5s forwards; }
+  @keyframes lit { to { opacity: 1; border-color: var(--accent); } }
+  .sc3 .faces { display: flex; justify-content: center; gap: .3rem; font-size: 1.9rem; }
+  .sc3 .faces span { opacity: 0; animation: pop .5s cubic-bezier(.3, 1.6, .5, 1) forwards; }
+  .sc3 .faces span:nth-child(2) { animation-delay: .35s; } .sc3 .faces span:nth-child(3) { animation-delay: .7s; }
+  .sc3 .faces span:nth-child(4) { animation-delay: 1.05s; } .sc3 .faces span:nth-child(5) { animation-delay: 1.4s; }
+  .sc3 .wave { display: flex; justify-content: center; align-items: center; gap: 3px; height: 46px; margin-top: .4rem; }
+  .sc3 .wave i { width: 5px; height: 10px; border-radius: 3px; background: var(--accent); animation: bar .9s ease-in-out infinite alternate; }
+  .sc3 .wave i:nth-child(3n) { animation-delay: .2s; } .sc3 .wave i:nth-child(3n+1) { animation-delay: .45s; } .sc3 .wave i:nth-child(4n) { animation-duration: .7s; }
+  @keyframes bar { from { height: 8px; } to { height: 40px; } }
+  .sc3 .kremt { font-style: italic; color: var(--muted); opacity: 0; animation: scin .4s ease-out 2.4s forwards; }
+  .sc3 .kremt b { display: inline-block; font-style: normal; animation: pop .5s cubic-bezier(.3, 1.6, .5, 1) 3s both; }
   .uc { border: 1px solid var(--line); border-radius: 14px; padding: .7rem .8rem; margin-top: .6rem; }
   .uc h3 { margin: 0 0 .25rem; font-size: 1rem; }
   .uc p { margin: 0 0 .4rem; font-size: .88rem; color: var(--muted); line-height: 1.4; }
@@ -320,14 +367,15 @@
 
 <header>
   <div class="row">
-    <h1>Sound<span>Pin</span></h1>
+    <h1><b class="long">Sound<span>Pin</span></b><b class="short">S<span>P</span></b></h1>
     <div id="modes" title="Modus">
       <button data-m="sofa" class="on" title="Sofalytting: trykk deg rundt i kartet hjemmefra">🛋</button>
-      <button data-m="move" id="walk" title="Forflytning: spor spilles av automatisk når du nærmer deg dem (gå, bil, båt)">🚶</button>
+      <button data-m="move" id="walk" title="Gå: spor spilles av automatisk når du nærmer deg dem. Bytter selv til bil når farten øker">🚶</button>
+      <button data-m="car" id="carbtn" title="Bil og båt: enkel visning, spor spilles av automatisk">🚗</button>
       <button data-m="activity" title="Aktivitet: quiz, rebus og løp">🧩</button>
     </div>
-    <button id="carbtn" title="Bilmodus">🚗</button>
-    <button id="heat" title="Varmekart over hvor det finnes mange spor">🔥</button>
+    <div id="mapsel"><button id="mapbtn" title="Kartvisning">🗺</button>
+      <div id="mapmenu"><button data-k="std" class="on">🗺 Standard</button><button data-k="heat">🔥 Varmekart</button></div></div>
     <button id="help-btn" title="Introduksjon og bruksområder">?</button>
     <button id="me-btn" title="Profil og innlogging">👤</button>
   </div>
@@ -340,7 +388,7 @@
   <div id="status">Laster …</div>
 </header>
 
-<div id="cross" title="Hold inne for å ta opp her. Trykk for flere valg."><div class="ring"></div><div class="lbl" id="cross-lbl">Hold for å ta opp</div></div>
+<div id="cross" title="Hold i 2 sekunder: snakk for å ta opp, eller slipp med en gang for flere valg."><div class="ring"></div><div class="lbl" id="cross-lbl">Hold i 2 sek for å lage spor</div></div>
 
 <div id="player">
   <button class="close" id="close">✕</button>
@@ -653,7 +701,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "9.0";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "10.0";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -1004,7 +1052,7 @@ function render() {
   const total = tracks.filter(t => playable(t) && inForce(t)).length;
   $("status").textContent = heatOn ? `Varmekart · ${total} spor`
     : activeSeq && seqMeta[activeSeq.id] ? `${activeSeq.test ? "Test: " : ""}${seqMeta[activeSeq.id].name} · ${list.length} av ${seqMeta[activeSeq.id].list.length} poster synlige${walking && accuracy != null ? ` · GPS ±${Math.round(accuracy)} m` : ""}`
-    : walking ? (me ? `${mode === "activity" ? "🧩 Aktivitet" : "🚶 Forflytning"}: ${list.length} ${mode === "activity" ? "poster" : "mest relevante uhørte spor"} · ${heard.size} hørt${accuracy != null ? ` · GPS ±${Math.round(accuracy)} m` : ""}` : "Venter på posisjon …")
+    : walking ? (me ? `${mode === "activity" ? "🧩 Aktivitet" : "🚶 Gå"}: ${list.length} ${mode === "activity" ? "poster" : "mest relevante uhørte spor"} · ${heard.size} hørt${accuracy != null ? ` · GPS ±${Math.round(accuracy)} m` : ""}` : "Venter på posisjon …")
     : `${mode === "activity" ? "🧩 Aktivitet · " : ""}${list.length} av ${total} spor${activeTag && CATS[activeTag] ? ` i «${catName(activeTag)}»` : ""}${activeMerke ? ` med #${activeMerke}` : ""} · ${heard.size} hørt`;
 }
 // Kategoriene øverst: de ni systemkategoriene (bare de som har spor), pluss egne og opplåste spor
@@ -1458,8 +1506,9 @@ function nextAheadText() {
   return ahead ? `Neste: ${ahead.t.title || "spor"} om ${fmtDist(ahead.d)}` : "";
 }
 function setCar(on) {
-  carMode = on; document.body.classList.toggle("car", on); $("carbtn").classList.toggle("on", on);
+  carMode = on; document.body.classList.toggle("car", on);
   if (on && !walking) toggleWalk(true);
+  syncModes();
 }
 function onPosition(pos) {
   const now = Date.now();
@@ -1494,8 +1543,13 @@ function startWatch() {
 }
 // Modus: sofa (ingen GPS), forflytning (GPS spiller av spor) og aktivitet (GPS + bare quiz, rebus og løp)
 const isActivity = t => !!(t.codeHash?.length || t.seqId || t.tags.includes("quiz"));
-function syncModes() { $("modes").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === mode)); }
+// Bil er en egen knapp, men internt «Forflytning» med bilvisning. Gå bytter selv til bil ved høy fart.
+const uiMode = () => mode === "move" && carMode ? "car" : mode;
+function syncModes() { $("modes").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === uiMode())); }
 function setMode(m) {
+  if (m === "car") { if (mode !== "move" || !walking) setMode("move"); carManual = true; setCar(true); return; }
+  if (m === "move") { carManual = false; if (carMode) setCar(false); }
+  if (m === "activity" && carMode) { carManual = false; setCar(false); }   // bil slås på igjen av seg selv ved høy fart
   mode = m; syncModes();
   if ((m !== "sofa") !== walking) toggleWalk(m !== "sofa"); else render();
   renderTags(); renderCloud();
@@ -1516,9 +1570,17 @@ function toggleWalk(force) {
   render();
 }
 $("modes").onclick = e => { const b = e.target.closest("[data-m]"); if (b) setMode(b.dataset.m); };
-$("carbtn").onclick = () => { carManual = true; setCar(!carMode); };
 $("car-off").onclick = () => { carManual = true; setCar(false); };
-$("heat").onclick = () => { heatOn = !heatOn; $("heat").classList.toggle("on", heatOn); render(); renderCloud(); };
+// Kartvisning: Standard eller Varmekart (satellitt og sjøkart kan komme her senere)
+$("mapbtn").onclick = e => { e.stopPropagation(); $("mapmenu").classList.toggle("show"); };
+$("mapmenu").onclick = e => {
+  const b = e.target.closest("[data-k]"); if (!b) return;
+  heatOn = b.dataset.k === "heat";
+  $("mapmenu").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  $("mapbtn").textContent = heatOn ? "🔥" : "🗺"; $("mapbtn").classList.toggle("on", heatOn);
+  $("mapmenu").classList.remove("show"); render(); renderCloud();
+};
+document.addEventListener("click", e => { if (!e.target.closest("#mapsel")) $("mapmenu").classList.remove("show"); });
 
 // ================= Sekvenser =================
 let seqMeta = {};                   // sekvens-id → { name, timed, limit (min), list (sortert) }
@@ -1866,6 +1928,7 @@ async function afterSignIn() {
     else fb.updateDoc(ref, { langs: [...langs], recLang }).catch(e => console.warn(e));
   } catch (e) { console.warn("Profil ikke lastet", e); toast("Profilen kunne ikke lagres: " + (e.code || e.message) + ". Er sikkerhetsreglene publisert?", 8000); }
   updateMeButton();
+  saveEmail();
   await syncUnlocks();
   await claimLegacy();
   await handleInvite();
@@ -1895,6 +1958,12 @@ async function syncUnlocks() {
     for (const [id, at] of Object.entries(unlocks)) if (!remote[id]) await fb.setDoc(fb.doc(col, id), { at });
     unlocks = { ...remote, ...unlocks }; store.set("sp-unlocks", unlocks);
   } catch (e) { console.warn("Opplåsinger ikke synket", e); }
+}
+// E-posten lagres for seg (sp_emails), så bare admin og brukeren selv kan lese den. Brukes i «Brukere og roller».
+function saveEmail() {
+  if (!isReal() || !user.email) return;
+  fb.setDoc(fb.doc(fb.db, "sp_emails", user.uid), { email: user.email.toLowerCase(), verified: !!user.emailVerified, at: Date.now() })
+    .catch(e => console.info("E-post ikke lagret (er reglene for versjon 10 publisert?)", e.code));
 }
 // Har admin knyttet arkivspor til e-posten din, overtar du dem når du logger inn
 async function claimLegacy() {
@@ -2075,7 +2144,7 @@ function renderMyTracks() {
   const mine = tracks.filter(t => t.creator === user.uid && !t.legacy).sort((a, b) => b.createdAt - a.createdAt);
   const old = tracks.filter(t => t.legacy && t.creator === user.uid && !t.archived).length;
   if (old) setTimeout(() => box.insertAdjacentHTML("afterbegin", `<div class="hint">${old} spor fra den gamle appen er knyttet til deg.</div>`), 0);
-  if (!mine.length) { box.innerHTML = '<div class="hint">Ingen ennå. Trykk på krysset i kartet for å lage ditt første spor.</div>'; return; }
+  if (!mine.length) { box.innerHTML = '<div class="hint">Ingen ennå. Hold fingeren på krysset i kartet i 2 sekunder for å lage ditt første spor.</div>'; return; }
   const VIS = { private: "Bare meg", friends: "Venner", public: "Alle" };
   box.innerHTML = "";
   mine.forEach(t => {
@@ -2154,12 +2223,16 @@ async function renderAdmin() {
     ${isAdmin() ? `<div class="row" style="margin-top:.4rem"><button id="ad-lost" style="flex:1">🧩 Tapte spor (${lostRaw.filter(x => !archiveMeta[x.id]?.status).length})</button><button id="ad-loud" style="flex:1">🔊 Mål lydstyrke</button></div>` : ""}
     <div class="row" style="margin-top:.4rem"><button id="ad-newest" style="flex:1">🆕 Nyeste spor fra alle brukere</button></div>
     ${isAdmin() ? `<label>Arkiverte nye spor</label><div id="ad-arch"></div>` : ""}
-    ${isAdmin() ? `<label>Brukere og roller</label><div id="ad-users" class="hint">Laster …</div><label>Rapporterte spor</label><div id="ad-reports" class="hint">Laster …</div>
+    ${isAdmin() ? `<label>Brukere og roller</label>
+      <div class="hint">Her står alle som har logget inn i appen. Folk som spilte inn i den gamle appen, står under <b>Eiere av arkivspor</b> til de logger inn med e-posten du har lagt inn der.</div>
+      <div class="row" style="margin-top:.3rem"><input type="text" id="ad-usearch" placeholder="Søk på navn eller e-post" style="flex:1"><button id="ad-owners">👥 Eiere av arkivspor</button></div>
+      <div id="ad-users" class="hint">Laster …</div><label>Rapporterte spor</label><div id="ad-reports" class="hint">Laster …</div>
       <label>Skjulte merker</label><div class="hint">Upassende merker forsvinner fra ordskyen og fra forslagene.</div><div id="ad-merker"></div>
       <div class="row" style="margin-top:.3rem"><input type="text" id="ad-merke" placeholder="merke"><button id="ad-merke-go">Skjul</button></div>` : ""}`;
   $("ad-queue").onclick = () => { $("prof-bg").classList.remove("show"); openQueue(); };
   if (!isAdmin()) return;
   $("ad-archive").onclick = () => { $("prof-bg").classList.remove("show"); openArchive(); };
+  if ($("ad-owners")) $("ad-owners").onclick = () => { $("prof-bg").classList.remove("show"); openArchive({ owners: true }); };
   $("ad-lost").onclick = () => { $("prof-bg").classList.remove("show"); openLost(); };
   $("ad-loud").onclick = () => { $("prof-bg").classList.remove("show"); openLoud(); };
   $("ad-newest").onclick = () => { $("prof-bg").classList.remove("show"); openNewest(); };
@@ -2183,18 +2256,7 @@ async function renderAdmin() {
     r.querySelector("button").onclick = async () => { try { await setArchived(t, false); r.remove(); toast("Sporet er tilbake."); } catch (e) { toast("Feil: " + (e.code || e.message)); } };
     ab.appendChild(r);
   });
-  try {
-    const us = (await fb.getDocs(fb.collection(fb.db, "sp_users"))).docs;
-    const ub = $("ad-users"); ub.innerHTML = ""; ub.className = "";
-    us.forEach(d => {
-      const u = d.data(); const r = document.createElement("div"); r.className = "list-row";
-      r.innerHTML = `${u.iconUrl ? `<img src="${esc(u.iconUrl)}">` : ""}<span>${esc(u.name || d.id)}${u.email ? `<br><span class="hint">${esc(u.email)}</span>` : ""}</span><select>${Object.entries(ROLE_NAMES).map(([k, v]) => `<option value="${k}" ${u.role === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
-      r.querySelector("select").onchange = async e => {
-        try { await fb.updateDoc(d.ref, { role: e.target.value }); toast("Rollen er endret"); } catch (er) { toast("Feil: " + (er.code || er.message)); }
-      };
-      ub.appendChild(r);
-    });
-  } catch (e) { $("ad-users").textContent = "Kunne ikke laste brukere: " + (e.code || e.message); }
+  try { await renderAdminUsers(); } catch (e) { $("ad-users").textContent = "Kunne ikke laste brukere: " + (e.code || e.message); }
   try {
     const rs = (await fb.getDocs(fb.collection(fb.db, "sp_reports"))).docs;
     const rb = $("ad-reports"); rb.innerHTML = rs.length ? "" : "Ingen rapporter."; rb.className = rs.length ? "" : "hint";
@@ -2241,14 +2303,62 @@ function ownerLabel(lu) {
   const o = legacyOwners[lu], u = AR.users[lu];
   return o?.name || u?.displayName || u?.name || u?.username || (u?.email ? u.email.split("@")[0] : "") || lu.slice(0, 6) + "…";
 }
-async function openArchive({ only = null } = {}) {
+// Arkivspor per gammel bruker-id (samme utvalg som ryddeverktøyet)
+function legacyCounts() {
+  const n = {};
+  (rawLegacy || []).filter(p => p.lat != null && p.audioUrl).forEach(p => { const k = archiveMeta[p.id]?.owner || p.creator; n[k] = (n[k] || 0) + 1; });
+  return n;
+}
+async function loadClaims() {
+  const c = {};
+  try { (await fb.getDocs(fb.collection(fb.db, "sp_owner_claims"))).forEach(d => (d.data().legacyUids || []).forEach(lu => c[lu] = d.id)); } catch (e) { console.info(e.code); }
+  return c;
+}
+// «Brukere og roller»: e-post, rolle, egne spor og arkivspor, og e-poster som venter på innlogging
+async function renderAdminUsers() {
+  const us = (await fb.getDocs(fb.collection(fb.db, "sp_users"))).docs;
+  const emails = {};
+  try { (await fb.getDocs(fb.collection(fb.db, "sp_emails"))).forEach(d => emails[d.id] = d.data().email); } catch (e) { console.info("sp_emails", e.code); }
+  const claims = await loadClaims(), counts = legacyCounts();
+  const ownedBy = {};   // ny konto → antall arkivspor
+  Object.entries(legacyOwners).forEach(([lu, o]) => { if (o.linkedUid) ownedBy[o.linkedUid] = (ownedBy[o.linkedUid] || 0) + (counts[lu] || 0); });
+  const own = {}; tracks.filter(t => !t.legacy).forEach(t => own[t.creator] = (own[t.creator] || 0) + 1);
+  const rows = us.map(d => ({ d, u: d.data(), email: emails[d.id] || "" }))
+    .sort((a, b) => (a.u.name || "").localeCompare(b.u.name || "", "nb"));
+  const ub = $("ad-users"); ub.innerHTML = ""; ub.className = "";
+  rows.forEach(({ d, u, email }) => {
+    const r = document.createElement("div"); r.className = "list-row";
+    r.dataset.q = `${u.name || ""} ${email}`.toLowerCase();
+    const info = [email || "e-post ikke registrert ennå", own[d.id] ? `${own[d.id]} egne spor` : "", ownedBy[d.id] ? `eier ${ownedBy[d.id]} arkivspor` : ""].filter(Boolean).join(" · ");
+    r.innerHTML = `${u.iconUrl ? `<img src="${esc(u.iconUrl)}">` : ""}<span style="flex:1; min-width:0">${esc(u.name || d.id)}<br><span class="hint">${esc(info)}</span></span><select>${Object.entries(ROLE_NAMES).map(([k, v]) => `<option value="${k}" ${u.role === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+    r.querySelector("select").onchange = async e => {
+      try { await fb.updateDoc(d.ref, { role: e.target.value }); toast("Rollen er endret"); } catch (er) { toast("Feil: " + (er.code || er.message)); }
+    };
+    ub.appendChild(r);
+  });
+  // Lagt inn under Eiere, men ikke logget inn ennå
+  const waiting = {};
+  Object.entries(claims).forEach(([lu, em]) => { if (!legacyOwners[lu]?.linkedUid) waiting[em] = (waiting[em] || 0) + (counts[lu] || 0); });
+  Object.entries(waiting).forEach(([em, n]) => {
+    const r = document.createElement("div"); r.className = "list-row"; r.dataset.q = em;
+    r.innerHTML = `<span style="flex:1; min-width:0">⏳ ${esc(em)}<br><span class="hint">Venter på innlogging · ${n} arkivspor</span></span>`;
+    ub.appendChild(r);
+  });
+  if (!rows.length && !Object.keys(waiting).length) ub.innerHTML = '<div class="hint">Ingen brukere ennå.</div>';
+  $("ad-usearch").oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    ub.querySelectorAll(".list-row").forEach(r => r.style.display = !q || r.dataset.q.includes(q) ? "" : "none");
+  };
+}
+async function openArchive({ only = null, owners = false } = {}) {
   if (!isAdmin()) return;
   AR.bounds = map.getBounds();
   // Hjelp til å kjenne igjen eierne: brukerne fra den gamle appen og e-poster admin har koblet
   try { (await fb.getDocs(fb.collection(fb.db, "users"))).forEach(d => AR.users[d.id] = d.data()); } catch (e) { console.info("Gamle brukere ikke tilgjengelige", e.code); }
-  try { AR.claims = {}; (await fb.getDocs(fb.collection(fb.db, "sp_owner_claims"))).forEach(d => (d.data().legacyUids || []).forEach(lu => AR.claims[lu] = d.id)); } catch (e) { console.info(e.code); }
+  AR.claims = await loadClaims();
   if (only) { AR.area = "all"; AR.status = "all"; AR.owner = ""; }
   arFilter(only);
+  if (owners) await arOwners();
   $("ar-bg").classList.add("show");
 }
 function arFilter(only = null) {
@@ -2355,7 +2465,9 @@ function arClose() {
   setTracks(legacyAll().concat(tracks.filter(t => !t.legacy)));
 }
 // Eiere: navn som vises, om navnet skal vises (samtykke), og e-post som kobler sporene til en ny konto
-function arOwners() {
+async function arOwners() {
+  const names = {};
+  try { (await fb.getDocs(fb.collection(fb.db, "sp_users"))).forEach(d => names[d.id] = d.data().name); } catch {}
   const total = rawLegacy.filter(p => p.lat != null && p.audioUrl);
   const owners = {}; total.forEach(p => { const k = archiveMeta[p.id]?.owner || p.creator; owners[k] = (owners[k] || 0) + 1; });
   const box = $("ar");
@@ -2368,7 +2480,7 @@ function arOwners() {
     const o = legacyOwners[lu] || {}, u = AR.users[lu] || {};
     const hint = [u.displayName || u.name || u.username, u.email].filter(Boolean).join(" · ");
     const r = document.createElement("div"); r.className = "q-item";
-    r.innerHTML = `<div class="hint">${n} spor · ${esc(lu)}${hint ? ` · gamle appen: ${esc(hint)}` : ""}${o.linkedUid ? " · <b>koblet til konto</b>" : ""}</div>
+    r.innerHTML = `<div class="hint">${n} spor · ${esc(lu)}${hint ? ` · gamle appen: ${esc(hint)}` : ""}${o.linkedUid ? ` · <b>koblet til ${esc(names[o.linkedUid] || "konto")}</b>` : AR.claims[lu] ? " · ⏳ venter på innlogging" : ""}</div>
       <div class="row" style="flex-wrap:wrap; margin-top:.3rem">
         <input type="text" placeholder="Navn" value="${esc(o.name || u.displayName || u.name || "")}" style="flex:1; min-width:140px">
         <input type="text" placeholder="E-post (valgfritt)" inputmode="email" value="${esc(AR.claims[lu] || u.email || "")}" style="flex:1; min-width:160px">
@@ -3158,7 +3270,7 @@ async function holdStart() {
   try {
     H.stream = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true } });
   } catch (e) { toast("Fikk ikke tilgang til mikrofonen: " + e.message, 5000); return; }
-  if (H.released) { H.stream.getTracks().forEach(t => t.stop()); toast("Mikrofonen er klar. Hold krysset inne for å ta opp."); return; }
+  if (H.released) { H.stream.getTracks().forEach(t => t.stop()); openForm(); return; }   // sluppet rett etter vibrasjonen: skjemaet
   const types = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"];
   H.mime = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
   H.rec = new MediaRecorder(H.stream, H.mime ? { mimeType: H.mime } : undefined);
@@ -3167,54 +3279,74 @@ async function holdStart() {
   H.rec.onstop = holdDone;
   H.crossPos = map.getCenter();
   H.rec.start(250); H.t0 = Date.now(); H.warned = false;
-  cross.classList.add("rec"); if (navigator.vibrate) navigator.vibrate(30);
+  cross.classList.add("rec");
   H.tick = setInterval(() => {
     const s = (Date.now() - H.t0) / 1000, left = Math.max(0, maxSeconds() - s);
-    crossLabel(`● ${fmtTime(Math.ceil(left))} igjen`);
+    crossLabel(s < 2 ? `● Snakk nå · ${fmtTime(Math.ceil(left))}` : `● ${fmtTime(Math.ceil(left))} igjen`);
     cross.classList.toggle("warn", left <= WARN_SECONDS);
     warnOnce(H, left);
     if (s >= maxSeconds()) holdStop();
   }, 200);
-  crossLabel(`● ${fmtTime(maxSeconds())} igjen`);
+  crossLabel(`● Snakk nå · ${fmtTime(maxSeconds())}`);
 }
 function holdStop() {
   H.released = true;
   if (H.rec && H.rec.state !== "inactive") H.rec.stop();
 }
 function holdDone() {
-  clearInterval(H.tick); cross.classList.remove("rec", "warn"); crossLabel("Hold for å ta opp");
+  clearInterval(H.tick); cross.classList.remove("rec", "warn"); crossLabel(HOLD_LABEL);
   H.stream?.getTracks().forEach(t => t.stop());
   const dur = (Date.now() - H.t0) / 1000;
   const mime = (H.rec.mimeType || H.mime || "audio/webm").split(";")[0];
   H.rec = null;
-  if (dur < 1) { toast("For kort opptak. Hold krysset inne mens du snakker."); return; }
+  if (dur < 1) { openForm(H.crossPos); return; }   // sluppet med en gang ringen ble full: skjemaet med flere valg
   R.crossPos = H.crossPos;
   openRecorder({ recorded: { blob: new Blob(H.chunks, { type: mime }), mime, duration: Math.min(maxSeconds(), dur) } });
 }
+// Krysset må holdes i 2 sekunder (besluttet 29.11), så det ikke tas opp eller åpnes ved et uhell når man flytter kartet.
+// Ringen fylles mens man holder. Full ring: vibrasjon og «Snakk nå». Slipper man med en gang, åpnes skjemaet.
+const HOLD_MS = 2000, HOLD_LABEL = "Hold i 2 sek for å lage spor";
+function openForm(pos) {
+  if (!isReal()) return;
+  openRecorder({}); R.crossPos = pos || map.getCenter(); setPos("map");
+}
+function holdFill(p) { cross.querySelector(".ring").style.background = p > 0 ? `conic-gradient(var(--accent) ${p * 360}deg, #ffffff99 0)` : ""; }
+function holdCancel(hint) {
+  if (!H.timer) return;
+  clearTimeout(H.timer); H.timer = null; cancelAnimationFrame(H.raf); holdFill(0); crossLabel(HOLD_LABEL); cross.classList.remove("holding");
+  if (hint) toast("Hold fingeren på krysset i 2 sekunder for å lage et spor.", 2500);
+}
 cross.addEventListener("pointerdown", e => {
   e.preventDefault();
-  if (!canRecord()) return;
   try { cross.setPointerCapture(e.pointerId); } catch {}
-  H.down = Date.now();
-  H.timer = setTimeout(() => { H.timer = null; holdStart(); }, 350);
+  H.down = Date.now(); H.x = e.clientX; H.y = e.clientY;
+  cross.classList.add("holding"); crossLabel("Hold …");
+  const step = () => { holdFill(Math.min(1, (Date.now() - H.down) / HOLD_MS)); if (H.timer) H.raf = requestAnimationFrame(step); };
+  H.timer = setTimeout(() => {
+    H.timer = null; cancelAnimationFrame(H.raf); holdFill(0); cross.classList.remove("holding");
+    if (!canRecord()) { crossLabel(HOLD_LABEL); return; }   // innlogging sjekkes først etter holdet, ikke ved et streif
+    if (navigator.vibrate) navigator.vibrate(40);
+    crossLabel("● Snakk nå"); holdStart();
+  }, HOLD_MS);
+  H.raf = requestAnimationFrame(step);
 });
+cross.addEventListener("pointermove", e => { if (H.timer && Math.hypot(e.clientX - H.x, e.clientY - H.y) > 14) holdCancel(false); });
 const release = () => {
-  if (H.timer) { clearTimeout(H.timer); H.timer = null; if (isReal()) { openRecorder({}); R.crossPos = map.getCenter(); setPos("map"); } return; }
+  if (H.timer) { holdCancel(Date.now() - H.down < 600); return; }
   holdStop();
 };
 cross.addEventListener("pointerup", release);
-cross.addEventListener("pointercancel", () => { if (H.timer) { clearTimeout(H.timer); H.timer = null; } holdStop(); });
+cross.addEventListener("pointercancel", () => { holdCancel(false); holdStop(); });
 cross.addEventListener("contextmenu", e => e.preventDefault());
 
 // ================= Introduksjon =================
 // Bygger på bruksveiledningen: oversikt, lytte, bilmodus, lage og dele. Vises ved oppstart, med «Hopp over».
 const INTRO = [
-  { ico: "📍", h: "Velkommen til SoundPin", show: true, txt: `<p style="text-align:center; margin-top:0">Historier om stedet der du er – fortalt med ekte stemmer. Hva vil du lage?</p>
-    <div class="show-uc" id="in-uc" title="Se bruksområdene"><div class="i" id="in-uc-i"></div><div class="c" id="in-uc-c"></div><div class="m">…og mange andre måter</div></div>
+  { ico: "📍", h: "Velkommen til SoundPin", show: true, txt: `<div id="spw-stage" title="Trykk for neste"></div><div class="spw-steps" id="spw-steps"><i></i><i></i><i></i></div>
     <button class="primary" id="in-uc-go" style="width:100%; margin-top:.7rem; padding:.7rem">💡 Se hva du kan lage</button>` },
-  { ico: "🎧", h: "Lytte", txt: `<ul><li>Trykk på en prikk i kartet for å høre sporet.</li><li>Velg modus øverst: <b>🛋 Sofa</b> for å trykke deg rundt hjemmefra, <b>🚶 Forflytning</b> når sporene skal spilles av automatisk der du går, kjører eller seiler, og <b>🧩 Aktivitet</b> for quiz, rebus og løp.</li><li>🔒 betyr at du må være på stedet én gang for å låse opp sporet.</li><li>Kategoriene og #merkene øverst filtrerer kartet, sammen med innspiller- og språklista.</li></ul>` },
+  { ico: "🎧", h: "Lytte", txt: `<ul><li>Trykk på en prikk i kartet for å høre sporet.</li><li>Velg modus øverst: <b>🛋 Sofa</b> for å trykke deg rundt hjemmefra, <b>🚶 Gå</b> når sporene skal spilles av automatisk der du går, <b>🚗 Bil og båt</b> for en enkel visning når du kjører eller seiler, og <b>🧩 Aktivitet</b> for quiz, rebus og løp. Appen bytter selv fra Gå til Bil når farten øker.</li><li><b>🗺</b> bytter mellom vanlig kart og varmekart.</li><li>🔒 betyr at du må være på stedet én gang for å låse opp sporet.</li><li>Kategoriene og #merkene øverst filtrerer kartet, sammen med innspiller- og språklista.</li></ul>` },
   { ico: "🚗", h: "I bil og båt", txt: `<ul><li>Når du kjører, bytter appen til en enkel visning med stort bilde og tittel.</li><li>Bare korte spor spilles, og mer tekst vises først når du står stille.</li><li>Ha blikket der du ferdes – sporene kommer av seg selv.</li></ul>` },
-  { ico: "🎙", h: "Lage spor", txt: `<ul><li><b>Hold inne krysset</b> midt i kartet og snakk. Slipp for å lagre. Nedtellingen viser hvor lang tid du har igjen.</li><li><b>Trykk</b> på krysset for flere valg: skrive tekst, bilde, radius, skjult spor, sekvens, kodeord og tidtaking.</li><li>Du må logge inn (👤) for å lage spor.</li></ul>` },
+  { ico: "🎙", h: "Lage spor", txt: `<ul><li><b>Hold fingeren på krysset</b> midt i kartet i 2 sekunder. Når ringen er full, står det «Snakk nå». Snakk, og slipp for å lagre. Nedtellingen viser hvor lang tid du har igjen.</li><li><b>Slipp med en gang ringen er full</b> for flere valg: skrive tekst, bilde, radius, skjult spor, sekvens, kodeord og tidtaking.</li><li>Hør gjennom før du lagrer, og ta opp på nytt hvis du vil.</li><li>Du må logge inn (👤) for å lage spor.</li></ul>` },
   { ico: "👥", h: "Dele og følge", txt: `<ul><li>Velg hvem som kan høre sporet: <b>Bare meg</b>, <b>Venner</b> eller <b>Alle</b>.</li><li>Inviter venner med lenken i profilen, og bruk <b>📣 Utfordre</b> for å få andre til å fortelle sin historie.</li><li><b>☆ Følg</b> innspillere du liker, og <b>🔕 Demp</b> dem du ikke vil høre.</li></ul>` },
   { ico: "💡", h: "Hva kan du bruke det til?", txt: `<p>En hilsen til en du er glad i, veitips, turistguide, quiz på vei til hytta, rebusløp, regatta, dialektreise og mye mer.</p><p><b>Hver gang du åpner SoundPin, får du et tips</b> – med et eksempel du kan høre. Trykk <b>?</b> øverst når som helst for å se alle bruksområdene og denne introduksjonen igjen.</p>`, last: true }
 ];
@@ -3237,22 +3369,31 @@ function showIntro(i = 0) {
   }, 300);
   clearTimeout(showcase.t);
   if (s.show) {
-    // Forsiden: bruksområdene ruller forbi med stort ikon, så de fanger oppmerksomheten med en gang
+    // Forsiden (versjon 10): tre scener som møter de tre hindrene – hva er det, hvem hører det, og egen stemme
     let k = 0;
     const tick = () => {
-      if (!$("in-uc") || !$("spw-guide").classList.contains("show")) return;
-      const u = USE_CASES[k++ % USE_CASES.length];
-      const i = $("in-uc-i"), c = $("in-uc-c");
-      i.textContent = u.ico; c.textContent = u.s || u.h;
-      i.classList.remove("pop"); c.classList.remove("pop"); void i.offsetWidth; i.classList.add("pop"); c.classList.add("pop");
-      showcase.t = setTimeout(tick, 1400);
+      if (!$("spw-stage") || !$("spw-guide").classList.contains("show")) return;
+      const i = k++ % SCENES.length;
+      $("spw-stage").innerHTML = SCENES[i];
+      $("spw-steps").querySelectorAll("i").forEach((d, j) => d.classList.toggle("on", j === i));
+      clearTimeout(showcase.t); showcase.t = setTimeout(tick, 4800);
     };
     tick();
-    const go = () => { closeIntro(); openHelp(); };
-    $("in-uc").onclick = go; $("in-uc-go").onclick = go;
+    $("spw-stage").onclick = tick;
+    $("in-uc-go").onclick = () => { closeIntro(); openHelp(); };
   }
 }
 const showcase = { t: null };
+const SCENES = [
+  `<div class="sc sc1"><div class="sc-pic"><span class="h">🏠</span><span class="pin">📍</span><i class="w w1"></i><i class="w w2"></i><span class="walker">🚶</span></div>
+    <h3>Hør historien om stedet</h3><p>Gå forbi – og hør historien om stedet. Telefonen kan ligge i lomma.</p></div>`,
+  `<div class="sc sc2"><div class="sc-pic"><div class="rg r3"><b>🌍 Alle</b></div><div class="rg r2"><b>👥 Venner</b></div><div class="rg r1"><b>🙂 Bare meg</b></div></div>
+    <h3>Du velger hvem som skal kunne lytte</h3><p>Alt starter hos vennene dine.</p></div>`,
+  `<div class="sc sc3"><div class="sc-pic"><div class="faces"><span>👵</span><span>🧔</span><span>👧</span><span>👨‍🌾</span><span>👩‍🦱</span></div>
+    <div class="wave">${"<i></i>".repeat(15)}</div><div class="kremt">«kremt» <b>😊</b></div></div>
+    <h3>Ekte stemmer fra ekte folk</h3><p>Ingen høres ut som på radio – og det er hele poenget.</p>
+    <p class="hint">Hør gjennom før du lagrer, ta opp på nytt, eller skriv i stedet.</p></div>`
+];
 function closeIntro() { clearTimeout(showcase.t); store.set("sp-intro-off", $("in-off").checked); $("spw-guide").classList.remove("show"); }
 $("in-skip").onclick = () => { closeIntro(); setTimeout(showTeaser, 400); };
 $("in-prev").onclick = () => showIntro(introAt - 1);
@@ -3268,7 +3409,7 @@ $("spw-guide").addEventListener("touchend", e => { if (inX == null) return; cons
 // w: hvor ofte bruksområdet kommer som dagens tips. eve: oftere om kvelden. car: oftere når man kjører.
 const MODE_INFO = {
   sofa: { ico: "🛋", h: "Sofa", txt: "Lytt og lag hjemmefra." },
-  move: { ico: "🚶", h: "Forflytning", txt: "Sporene kommer av seg selv der du går, kjører eller seiler." },
+  move: { ico: "🚶🚗", h: "Gå, bil og båt", txt: "Sporene kommer av seg selv der du går, kjører eller seiler." },
   activity: { ico: "🧩", h: "Aktivitet", txt: "Quiz, rebus og løp med poster i rekkefølge." }
 };
 const USE_CASES = [
@@ -3366,7 +3507,7 @@ function openHelp({ pickFor = null } = {}) {
     <p class="hint">${pickFor ? `Velg hvilket bruksområde «${esc(pickFor.title || "sporet")}» skal være eksempel for. Eksempelet spilles av fra dagens tips og herfra.`
       : "«▶ Eksempel» spiller et godt spor med dette innholdet. «Prøv» åpner skjemaet med valgene ferdig satt – du tar opp der krysset står. Hver gang du åpner SoundPin, får du ett av disse som dagens tips."}</p>
     ${Object.entries(MODE_INFO).map(([m, mi]) => `<h3 class="uc-mode">${mi.ico} ${mi.h}</h3><div class="hint">${mi.txt}</div>${visible.filter(u => u.mode === m).map(ucHtml).join("")}`).join("")}
-    ${pickFor ? "" : `<div class="uc" style="background:#fff6f2; border-color:#f3c9b9"><h3>✨ …og mange andre måter</h3><p>Bare fantasien setter grenser – lag ditt eget spor og se hva andre finner på.</p><div class="row"><span class="hint" style="flex:1">Hold inne krysset i kartet for å begynne</span><button data-uc="free">Lag et spor</button></div></div>
+    ${pickFor ? "" : `<div class="uc" style="background:#fff6f2; border-color:#f3c9b9"><h3>✨ …og mange andre måter</h3><p>Bare fantasien setter grenser – lag ditt eget spor og se hva andre finner på.</p><div class="row"><span class="hint" style="flex:1">Hold krysset i kartet i 2 sekunder for å begynne</span><button data-uc="free">Lag et spor</button></div></div>
     <details class="uc"><summary><b>🌐 Språk jeg forstår</b></summary><div id="help-langs" style="margin-top:.4rem"></div></details>
     <label class="hint" style="display:flex; gap:.4rem; align-items:center; margin-top:.7rem"><input type="checkbox" id="help-tips" ${store.get("sp-tips-off", false) ? "" : "checked"}> Vis dagens tips når appen åpnes</label>`}
     <div class="footer">${pickFor ? "" : '<button id="help-intro">▶ Se introduksjonen</button>'}<button id="help-close">Lukk</button></div>

@@ -1,5 +1,5 @@
 rules_version = '2';
-// SoundPin – Firestore-regler (versjon 8)
+// SoundPin – Firestore-regler (versjon 10)
 // Limes inn i Firebase-konsollen: Build → Firestore Database → Rules → Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -78,6 +78,14 @@ service cloud.firestore {
     match /sp_owner_claims/{email} {
       allow read: if isAdmin() || (verifiedEmail() && request.auth.token.email.lower() == email);
       allow write: if isAdmin();
+    }
+
+    // E-post per konto, for «Brukere og roller». Bare admin og eieren kan lese (versjon 10).
+    match /sp_emails/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if realUser() && request.auth.uid == uid
+        && request.resource.data.email == request.auth.token.email.lower();
+      allow delete: if isAdmin();
     }
 
     // ---- Brukerprofiler ----
