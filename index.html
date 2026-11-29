@@ -701,7 +701,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "10.0";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "10.1";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -1023,7 +1023,8 @@ function visibleTracks() {
 }
 
 // ================= Kart =================
-function markerFor(t) {
+// Utseendet på en markør som tekst. Brukes også som nøkkel, så kartet bare tegnes på nytt når noe faktisk endrer seg.
+function pinHtml(t) {
   const q = quality(t);
   const size = Math.round(24 + 18 * q);
   const locked = !isUnlocked(t);
@@ -1032,22 +1033,34 @@ function markerFor(t) {
   const cls = ["pin", t.label === "verified" ? "verified" : t.label === "ai" ? "ai" : "", done ? "done" : isHeard(t) ? "heard" : "", accessOf(t) === "hidden" ? "secret" : "", locked ? "locked" : "", isFollowed(t) ? "followed" : ""].join(" ");
   const inSeq = activeSeq && t.seqId === activeSeq.id;
   const inner = inSeq ? `<span class="no">${done ? "✓" : (locked ? "🔒" : "") + t.seqNo}</span>` : locked ? "🔒" : t.creatorIcon ? `<img src="${esc(t.creatorIcon)}" alt="">` : (t.kind === "text" ? "✍" : accessOf(t) === "hidden" ? "🗝" : "🔊");
-  const icon = L.divIcon({ className: "", html: `<div class="${cls}" style="--s:${size}px; --o:${(0.55 + 0.45 * q).toFixed(2)}">${inner}</div>`, iconSize: [0, 0] });
+  return `<div class="${cls}" style="--s:${size}px; --o:${(0.55 + 0.45 * q).toFixed(2)}">${inner}</div>`;
+}
+function markerFor(t, html = pinHtml(t)) {
+  const icon = L.divIcon({ className: "", html, iconSize: [0, 0] });
   const m = L.marker([t.lat, t.lng], { icon, title: t.title || "" });
-  m.on("click", () => play(t));
+  m.on("click", () => play(tracks.find(x => x.id === t.id) || t));
   return m;
 }
+// Versjon 10.1: før ble alle markørene laget på nytt ved hver GPS-posisjon (ca. hvert sekund).
+// Det fikk sporene til å blinke og samlet spredte spor på samme sted igjen. Nå tegnes kartet bare når utvalget eller utseendet endres.
+let mapKey = null;
 function render() {
   const list = visibleTracks();
-  cluster.clearLayers(); freshLayer.clearLayers();
-  if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
-  if (heatOn) {
-    // Varmekart: alle spor unntatt skjulte, uavhengig av 15-grensen
-    const pts = baseList().filter(t => accessOf(t) !== "hidden").map(t => [t.lat, t.lng, 0.6]);
-    heatLayer = L.heatLayer(pts, { radius: 22, blur: 18, maxZoom: 15 }).addTo(map);
-  } else {
-    cluster.addLayers(list.filter(t => t.legacy).map(markerFor));
-    list.filter(t => !t.legacy).forEach(t => freshLayer.addLayer(markerFor(t)));
+  const htmls = heatOn ? null : list.map(pinHtml);
+  const key = heatOn ? "heat|" + baseList().filter(t => accessOf(t) !== "hidden").length
+    : list.map((t, i) => `${t.id}@${t.lat},${t.lng}${t.legacy ? "L" : "N"}${htmls[i]}`).sort().join("|");
+  if (key !== mapKey) {
+    mapKey = key;
+    cluster.clearLayers(); freshLayer.clearLayers();
+    if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
+    if (heatOn) {
+      // Varmekart: alle spor unntatt skjulte, uavhengig av 15-grensen
+      const pts = baseList().filter(t => accessOf(t) !== "hidden").map(t => [t.lat, t.lng, 0.6]);
+      heatLayer = L.heatLayer(pts, { radius: 22, blur: 18, maxZoom: 15 }).addTo(map);
+    } else {
+      cluster.addLayers(list.map((t, i) => t.legacy ? markerFor(t, htmls[i]) : null).filter(Boolean));
+      list.forEach((t, i) => { if (!t.legacy) freshLayer.addLayer(markerFor(t, htmls[i])); });
+    }
   }
   const total = tracks.filter(t => playable(t) && inForce(t)).length;
   $("status").textContent = heatOn ? `Varmekart · ${total} spor`
@@ -3331,8 +3344,15 @@ cross.addEventListener("pointerdown", e => {
   H.raf = requestAnimationFrame(step);
 });
 cross.addEventListener("pointermove", e => { if (H.timer && Math.hypot(e.clientX - H.x, e.clientY - H.y) > 14) holdCancel(false); });
+// Kort trykk på krysset: ligger et spor eller en klynge under, åpnes den (10.1). Ellers et hint om å holde.
+function tapUnderCross() {
+  const hit = document.elementsFromPoint(H.x, H.y).map(e => e.closest(".leaflet-marker-icon")).find(Boolean);
+  if (!hit) return false;
+  hit.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: H.x, clientY: H.y }));
+  return true;
+}
 const release = () => {
-  if (H.timer) { holdCancel(Date.now() - H.down < 600); return; }
+  if (H.timer) { const short = Date.now() - H.down < 600; holdCancel(false); if (short && !tapUnderCross()) toast("Hold fingeren på krysset i 2 sekunder for å lage et spor.", 2500); return; }
   holdStop();
 };
 cross.addEventListener("pointerup", release);
