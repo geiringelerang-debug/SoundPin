@@ -298,6 +298,7 @@
   #spw-hint.show { display: block; animation: tsIn .5s cubic-bezier(.3, 1.6, .5, 1); }
   body.car #spw-hint { display: none !important; }
   #spw-hint .spw-top { display: flex; align-items: center; }
+  #ts-ex.pulse { animation: pulse 1.1s ease-in-out infinite; }
   #spw-hint .spw-top .sp { flex: 1; }
   #spw-hint .lead { font-size: .72rem; color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
   #spw-hint .spw-body { display: flex; gap: .6rem; align-items: flex-start; margin-top: .2rem; }
@@ -701,7 +702,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "10.2";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "10.3";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -825,13 +826,15 @@ async function bump(id, add, extra = {}) {
 // Fullført lytting på stedet teller mer enn i sofaen, og mest for spor man må være på stedet for å høre.
 const EARLY_ABORT_S = 20;
 const W_SITE = 1.5, W_SITE_LOCKED = 2, W_SOFA = 1, W_EARLY_ABORT = 2;
-let playSess = null;                 // { t, t0, site, mode, speed }
+let playSess = null;                 // { t, t0, site, mode, speed, example }
+let exampleAuto = null;              // id på eksempel som spilles av seg selv fra dagens tips: gir ikke lyttescore (10.3)
 const scoredThisSession = new Set(); // hvert spor teller i scoren høyst én gang per økt
 const playMode = t => (activeSeq || t.codeHash?.length || t.seqId) ? "activity" : walking ? "move" : "sofa";
 const atSite = t => !!(walking && me && dist(me, t) <= Math.max(reach(t), trackRadius(t) + Math.min(accuracy || 0, MAX_ACCURACY_BONUS)) * 1.5);
 function beginPlay(t) {
   if (t.id === "_preview" || (playSess && playSess.t === t)) return;
-  playSess = { t, t0: Date.now(), site: atSite(t), mode: playMode(t), speed: Math.round(speed * 3.6) };
+  playSess = { t, t0: Date.now(), site: atSite(t), mode: playMode(t), speed: Math.round(speed * 3.6), example: exampleAuto === t.id };
+  exampleAuto = null;
 }
 function heardSeconds() {
   if (!playSess) return 0;
@@ -844,7 +847,7 @@ function endPlay(reason) {
   playSess = null;
   const t = s.t, heardS = heardSeconds(), dur = t.duration || Math.round(audio.duration || 0) || null;
   const deliberate = reason === "closed" || reason === "switched";
-  if (!inTest(t) && !scoredThisSession.has(t.id) && (reason === "completed" || deliberate)) {
+  if (!inTest(t) && !s.example && !scoredThisSession.has(t.id) && (reason === "completed" || deliberate)) {
     scoredThisSession.add(t.id);
     if (reason === "completed") {
       const w = s.site ? (accessOf(t) === "locked" ? W_SITE_LOCKED : W_SITE) : W_SOFA;
@@ -853,7 +856,7 @@ function endPlay(reason) {
   }
   if (fb && user && !inTest(t)) {
     fb.addDoc(fb.collection(fb.db, "sp_events"), {
-      track: t.id, uid: user.uid, reason, heard: heardS, dur, mode: s.mode, site: s.site, speed: s.speed, at: Date.now()
+      track: t.id, uid: user.uid, reason, heard: heardS, dur, mode: s.mode, site: s.site, speed: s.speed, at: Date.now(), ...(s.example ? { example: true } : {})
     }).catch(e => console.warn("Avspillingslogg ikke lagret", e.code || e));
   }
 }
@@ -1568,6 +1571,16 @@ function setMode(m) {
   renderTags(); renderCloud();
   if (m === "activity" && !activeSeq) toast("🧩 Aktivitet: bare quiz, rebus og løp vises. Gå til en post, eller trykk på den og velg 🚩 Start.", 4500);
 }
+// Lyd må låses opp av et trykk på iPhone. Gjøres ved første trykk i appen, så eksemplet i dagens tips kan spilles av seg selv (10.3).
+let audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  audio.muted = true; audio.play().catch(() => {}).finally(() => { if (!audio.getAttribute("src")) audio.pause(); audio.muted = false; });   // ikke stopp et spor som har startet i mellomtiden
+  ensureAudioGraph(); ag?.ctx.resume().catch(() => {});
+  try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } } catch {}
+}
+document.addEventListener("pointerdown", unlockAudio, { capture: true, once: true });
 function toggleWalk(force) {
   walking = force ?? !walking;
   if (!walking && mode !== "sofa") mode = "sofa";
@@ -1575,7 +1588,7 @@ function toggleWalk(force) {
   syncModes();
   if (walking) {
     // Låser opp lyd på iOS (krever brukerhandling)
-    audio.muted = true; audio.play().catch(() => {}).finally(() => { audio.pause(); audio.muted = false; });
+    audio.muted = true; audio.play().catch(() => {}).finally(() => { if (!audio.getAttribute("src")) audio.pause(); audio.muted = false; });   // ikke stopp et spor som har startet i mellomtiden
     ensureAudioGraph(); ag?.ctx.resume().catch(() => {});   // lydgrafen må startes av en brukerhandling (iPhone)
     if (!navigator.geolocation) { toast("Nettleseren støtter ikke posisjon."); return; }
     startWatch();
@@ -3415,7 +3428,7 @@ const SCENES = [
     <p class="hint">Hør gjennom før du lagrer, ta opp på nytt, eller skriv i stedet.</p></div>`
 ];
 function closeIntro() { clearTimeout(showcase.t); store.set("sp-intro-off", $("in-off").checked); $("spw-guide").classList.remove("show"); }
-$("in-skip").onclick = () => { closeIntro(); setTimeout(showTeaser, 400); };
+$("in-skip").onclick = () => { unlockAudio(); closeIntro(); setTimeout(showTeaser, 400); };
 $("in-prev").onclick = () => showIntro(introAt - 1);
 $("in-next").onclick = () => { if (INTRO[introAt].last) { closeIntro(); openHelp(); } else showIntro(introAt + 1); };
 // Sveip mellom sidene
@@ -3501,10 +3514,11 @@ function exampleFor(u) {
   cand.sort((a, b) => (quality(b) - quality(a)) || (st(b.id) - st(a.id)));
   return { t: cand[0], chosen: false };
 }
-function playExample(u) {
+function playExample(u, { auto = false } = {}) {
   const ex = exampleFor(u); if (!ex) { toast("Det finnes ikke noe eksempel ennå."); return; }
   const t = ex.t;
-  hideTeaser(); $("help-bg").classList.remove("show");
+  if (auto) exampleAuto = t.id; else hideTeaser();   // av seg selv: tipset blir stående, så «Prøv selv» er der
+  $("help-bg").classList.remove("show");
   map.setView([t.lat, t.lng], Math.max(map.getZoom(), 15));
   if (!isUnlocked(t)) { const was = unlocks[t.id]; unlocks[t.id] = 1; play(t); if (!was) delete unlocks[t.id]; }   // eksempelet kan høres selv om det krever at man er der
   else play(t);
@@ -3532,7 +3546,8 @@ function openHelp({ pickFor = null } = {}) {
     ${Object.entries(MODE_INFO).map(([m, mi]) => `<h3 class="uc-mode">${mi.ico} ${mi.h}</h3><div class="hint">${mi.txt}</div>${visible.filter(u => u.mode === m).map(ucHtml).join("")}`).join("")}
     ${pickFor ? "" : `<div class="uc" style="background:#fff6f2; border-color:#f3c9b9"><h3>✨ …og mange andre måter</h3><p>Bare fantasien setter grenser – lag ditt eget spor og se hva andre finner på.</p><div class="row"><span class="hint" style="flex:1">Hold krysset i kartet i 2 sekunder for å begynne</span><button data-uc="free">Lag et spor</button></div></div>
     <details class="uc"><summary><b>🌐 Språk jeg forstår</b></summary><div id="help-langs" style="margin-top:.4rem"></div></details>
-    <label class="hint" style="display:flex; gap:.4rem; align-items:center; margin-top:.7rem"><input type="checkbox" id="help-tips" ${store.get("sp-tips-off", false) ? "" : "checked"}> Vis dagens tips når appen åpnes</label>`}
+    <label class="hint" style="display:flex; gap:.4rem; align-items:center; margin-top:.7rem"><input type="checkbox" id="help-tips" ${store.get("sp-tips-off", false) ? "" : "checked"}> Vis dagens tips når appen åpnes</label>
+    <label class="hint" style="display:flex; gap:.4rem; align-items:center; margin-top:.3rem"><input type="checkbox" id="help-tipsauto" ${store.get("sp-tips-noauto", false) ? "" : "checked"}> Spill eksemplet i dagens tips av seg selv</label>`}
     <div class="footer">${pickFor ? "" : '<button id="help-intro">▶ Se introduksjonen</button>'}<button id="help-close">Lukk</button></div>
     <div class="hint" style="text-align:center; margin-top:.5rem">SoundPin versjon ${APP_VERSION}</div>`;
   const close = () => $("help-bg").classList.remove("show");
@@ -3541,6 +3556,7 @@ function openHelp({ pickFor = null } = {}) {
     $("help-intro").onclick = () => { close(); showIntro(0); };
     langPicker($("help-langs"));
     $("help-tips").onchange = e => store.set("sp-tips-off", !e.target.checked);
+    $("help-tipsauto").onchange = e => store.set("sp-tips-noauto", !e.target.checked);
   }
   box.querySelectorAll("[data-uc]").forEach(b => b.onclick = () => {
     close();
@@ -3602,12 +3618,23 @@ function showTeaser() {
   $("ts-first").textContent = store.get("sp-tips-explained", false) ? "" : "Hver gang du åpner SoundPin, får du et tips om hva du kan bruke den til. Alle tipsene finner du under ?.";
   store.set("sp-tips-explained", true);
   $("ts-ex").style.display = exampleFor(u) ? "" : "none";
+  $("ts-ex").classList.remove("pulse");
   $("spw-hint").classList.add("show");
+  // 10.3: eksemplet spilles av seg selv når lyden er låst opp (etter et trykk). Ellers starter det ved første trykk på kortet.
+  TS.waiting = false;
+  if (exampleFor(u) && !store.get("sp-tips-noauto", false)) {
+    if (audioUnlocked) setTimeout(() => { if ($("spw-hint").classList.contains("show") && !current) playExample(u, { auto: true }); }, 700);
+    else { TS.waiting = true; $("ts-ex").classList.add("pulse"); }
+  }
 }
+$("spw-hint").addEventListener("click", e => {
+  if (!TS.waiting || e.target.closest("button")) return;
+  TS.waiting = false; $("ts-ex").classList.remove("pulse"); unlockAudio(); playExample(TS.u, { auto: true });
+});
 function hideTeaser() { $("spw-hint").classList.remove("show"); }
 $("ts-x").onclick = e => { e.stopPropagation(); hideTeaser(); };
 $("ts-go").onclick = () => { hideTeaser(); if (TS.u) tryUseCase(TS.u); };
-$("ts-ex").onclick = () => { if (TS.u) playExample(TS.u); };
+$("ts-ex").onclick = () => { TS.waiting = false; $("ts-ex").classList.remove("pulse"); if (TS.u) playExample(TS.u); };
 // Vises når sporene og eksempelvalgene er lastet (eller etter litt tid uten nett)
 function tipWhenReady() { if (!TS.shown) setTimeout(showTeaser, 600); }
 
