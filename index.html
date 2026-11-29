@@ -701,7 +701,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "10.1";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "10.2";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -3441,6 +3441,9 @@ const USE_CASES = [
     how: "Minner og historier · 📣 Utfordre · 💬 Svar", preset: { cats: ["memories"] } },
   { id: "hjemlengsel", mode: "sofa", eve: true, ico: "🏡", h: "Hjemlengsel", txt: "Bor du et annet sted enn du vokste opp? Hør minnene fra hjemstedet hjemmefra, og svar med dine egne. Bruk gjerne et felles merke for stedet, som #fister.",
     how: "Minner og historier · merke for stedet · 💬 Svar", preset: { cats: ["memories"], vis: "public" } },
+  { id: "slekt", mode: "sofa", eve: true, ico: "👵", h: "Slektas historier", s: "Slektas historier",
+    txt: "Ta opp historiene til mor, far, bestemor eller bestefar – og legg dem der de vokste opp. Dra kartet dit før du holder inne krysset. Så kan barnebarna høre dem på stedet, også når de selv ikke kan fortelle lenger. Lange historier kan deles i flere spor i en sekvens. Spør den som forteller, om det er greit at familien hører.",
+    how: "Minner og historier · merke slekt · venner · gjerne sekvens", preset: { cats: ["memories"], tags: ["slekt"], vis: "friends", radius: 100 } },
   { id: "planlegg", mode: "sofa", ico: "🗺", h: "Planlegg turen", txt: "Hør sporene langs turen hjemmefra før du drar. Spor som krever at du er der, sparer det beste til du er fremme.",
     how: "Opplev stedet · gjerne «Må være der»", preset: { cats: ["visit"], access: "locked", vis: "public" } },
   { id: "historielag", mode: "sofa", ico: "📜", h: "Historielagets samling", txt: "Fortellinger som må høres på stedet første gang. Etterpå kan de høres hjemme, og blir en samling for alle som har gått turen.",
