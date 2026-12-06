@@ -1,12 +1,17 @@
 rules_version = '2';
-// SoundPin – Storage-regler (versjon 2)
+// SoundPin – Storage-regler (versjon 3, 6.12.2026)
 // Limes inn i Firebase-konsollen: Build → Storage → Rules → Publish.
+//
+// Avspilling bruker nedlastingslenker med egen nøkkel (getDownloadURL). De virker uavhengig av
+// lesereglene under, så andre kan fortsatt høre sporene som Firestore-reglene gir dem tilgang til.
+// Lesereglene styrer bare direkte tilgang og opplisting av filer.
 service firebase.storage {
   match /b/{bucket}/o {
 
     // Nye opptak, bilder og ikoner: sp/<bruker-id>/...
+    // Bare eieren kan lese (og liste) sine egne filer direkte.
     match /sp/{uid}/{rest=**} {
-      allow read: if true;
+      allow read: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.size < 20 * 1024 * 1024
         && (request.resource.contentType.matches('audio/.*')
@@ -15,12 +20,12 @@ service firebase.storage {
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Gamle filer fra iOS-appen
+    // Gamle filer fra iOS-appen: kan hentes enkeltvis, men ikke listes, skrives eller slettes.
+    // Denne regelen treffer også sp/..., og Storage gir tilgang hvis én regel tillater det.
+    // Derfor unntas sp/ her, ellers blir mappene over lesbare for alle igjen.
     match /{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
-        && !allPaths.matches('sp/.*');
+      allow get: if !resource.name.matches('sp/.*');
+      allow list, write: if false;
     }
   }
 }
