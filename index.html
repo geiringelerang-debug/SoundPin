@@ -1759,7 +1759,7 @@ function checkRun() {
 }
 async function finishRun(m) {
   const ms = Date.now() - run.start, over = !!(run.limit && ms > run.limit * 60000);
-  const r = { seq: m.id, ms, over, limit: run.limit || null, at: Date.now(), uid: user?.uid || null, name: profile?.name || (isReal() ? (user.displayName || "") : "") || "Anonym" };
+  const r = { seq: m.id, ms, over, limit: run.limit || null, at: Date.now(), uid: user?.uid || null, name: (profile?.name || (isReal() ? (user.displayName || "") : "") || "Anonym").slice(0, 40) };
   run = null; saveRun(); showUpdate();
   if (navigator.vibrate) navigator.vibrate([100, 60, 100, 60, 200]);
   const test = activeSeq?.test && activeSeq.id === m.id;

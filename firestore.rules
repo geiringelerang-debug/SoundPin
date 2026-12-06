@@ -250,7 +250,6 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ---- Rapporter ----
     // ---- Meldinger fra «⚑ Meld» (versjon 12). Krever ekte innlogging. Bare admin kan lese. ----
     match /sp_reports/{id} {
       allow create: if realUser()
