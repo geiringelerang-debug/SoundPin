@@ -705,7 +705,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "12.0";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "12.1";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -1872,6 +1872,7 @@ async function loadAll() {
       each("Profiler", loadPubs),
       each("Skjulte merker", async () => { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "tags")); hiddenMerker = new Set(c.exists() ? c.data().hidden || [] : []); }),
       each("Eksempelspor", async () => { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "tips")); tipsCfg = c.exists() ? c.data().ex || {} : {}; }),
+      each("Meldinger", async () => { if (isAdmin()) reportCount = (await getDocs(collection(fb.db, "sp_reports"))).size; }),
       each("Bruksområder", async () => { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "usecases")); ucOff = new Set(c.exists() ? c.data().off || [] : []); })
     ]);
     fresh = [...seen.values()];
@@ -2291,9 +2292,35 @@ async function openNewest() {
     });
   } catch (e) { $("nw-list").textContent = "Kunne ikke laste: " + (e.code || e.message); }
 }
+// Meldinger fra «⚑ Meld» (bare admin kan lese dem). Vises i godkjenningskøen og under Administrasjon (12.1).
+let reportCount = 0;
+async function renderReports(rb) {
+  if (!rb || !isAdmin()) return;
+  try {
+    const rs = (await fb.getDocs(fb.collection(fb.db, "sp_reports"))).docs;
+    reportCount = rs.length; rb.innerHTML = rs.length ? "" : "Ingen meldinger."; rb.className = rs.length ? "" : "hint";
+    rs.sort((a, b) => (b.data().at || 0) - (a.data().at || 0)).forEach(d => {
+      const x = d.data(), t = byId.get(x.track);
+      const r = document.createElement("div"); r.className = "list-row";
+      const why = REPORT_REASONS[x.reason] || (x.type === "outdated" ? REPORT_REASONS.outdated : "Annet");
+      const note = x.note || (REPORT_REASONS[x.reason] ? "" : x.reason || "");
+      const who = pubs[x.by]?.name || "ukjent";
+      r.innerHTML = `<span style="flex:1; min-width:0">${x.reason === "offensive" ? "⚑ " : ""}<b>${esc(t?.title || x.track)}</b> – ${esc(why)}${note ? `: ${esc(note)}` : ""}<br><span class="hint">Meldt av ${esc(who)} ${x.at ? new Date(x.at).toLocaleDateString("nb-NO") : ""}${hiddenRep[x.track] ? " · skjult nå" : ""}${t ? ` · av ${esc(t.creatorName || "ukjent")}` : ""}</span></span><button>Vis</button><button>Avvis</button><button>Ta ned</button>`;
+      const [show, dismiss, down] = r.querySelectorAll("button");
+      show.onclick = () => { if (t) { $("prof-bg").classList.remove("show"); $("q-bg").classList.remove("show"); map.setView([t.lat, t.lng], 16); play(t); } else toast("Sporet finnes ikke lenger."); };
+      dismiss.onclick = async () => { try { await resolveReport(d, x, false); r.remove(); toast(hiddenRep[x.track] ? "Meldingen er avvist." : "Meldingen er avvist, og sporet vises."); } catch (e) { toast("Feil: " + (e.code || e.message)); } };
+      down.onclick = async () => {
+        if (!t) { toast("Sporet finnes ikke lenger."); return; }
+        if (!confirm(`Ta ned «${t.title || "sporet"}»? Det arkiveres (skjules for alle, men slettes ikke) og kan gjenopprettes under «Arkiverte spor».`)) return;
+        try { await resolveReport(d, x, true); r.remove(); toast("Sporet er tatt ned."); } catch (e) { toast("Feil: " + (e.code || e.message)); }
+      };
+      rb.appendChild(r);
+    });
+  } catch (e) { rb.textContent = "Kunne ikke laste meldinger: " + (e.code || e.message); }
+}
 async function renderAdmin() {
   const box = $("pf-admin");
-  const pending = tracks.filter(t => t.review === "pending" || (t.pendingEdit && !t.legacy)).length;
+  const pending = tracks.filter(t => t.review === "pending" || (t.pendingEdit && !t.legacy)).length + (isAdmin() ? reportCount : 0);
   box.innerHTML = `<label>Administrasjon</label>
     <div class="row"><button id="ad-queue" style="flex:1">✅ Godkjenningskø (${pending})</button>${isAdmin() ? '<button id="ad-archive" style="flex:1">🧹 Rydd arkivet</button>' : ""}</div>
     ${isAdmin() ? `<div class="row" style="margin-top:.4rem"><button id="ad-lost" style="flex:1">🧩 Tapte spor (${lostRaw.filter(x => !archiveMeta[x.id]?.status).length})</button><button id="ad-loud" style="flex:1">🔊 Mål lydstyrke</button></div>` : ""}
@@ -2302,7 +2329,7 @@ async function renderAdmin() {
     ${isAdmin() ? `<label>Brukere og roller</label>
       <div class="hint">Her står alle som har logget inn i appen. Folk som spilte inn i den gamle appen, står under <b>Eiere av arkivspor</b> til de logger inn med e-posten du har lagt inn der.</div>
       <div class="row" style="margin-top:.3rem"><input type="text" id="ad-usearch" placeholder="Søk på navn eller e-post" style="flex:1"><button id="ad-owners">👥 Eiere av arkivspor</button></div>
-      <div id="ad-users" class="hint">Laster …</div><label>Rapporterte spor</label><div id="ad-reports" class="hint">Laster …</div>
+      <div id="ad-users" class="hint">Laster …</div><label>⚑ Meldinger</label><div id="ad-reports" class="hint">Laster …</div>
       <label>Skjulte merker</label><div class="hint">Upassende merker forsvinner fra ordskyen og fra forslagene.</div><div id="ad-merker"></div>
       <div class="row" style="margin-top:.3rem"><input type="text" id="ad-merke" placeholder="merke"><button id="ad-merke-go">Skjul</button></div>` : ""}`;
   $("ad-queue").onclick = () => { $("prof-bg").classList.remove("show"); openQueue(); };
@@ -2333,27 +2360,7 @@ async function renderAdmin() {
     ab.appendChild(r);
   });
   try { await renderAdminUsers(); } catch (e) { $("ad-users").textContent = "Kunne ikke laste brukere: " + (e.code || e.message); }
-  try {
-    const rs = (await fb.getDocs(fb.collection(fb.db, "sp_reports"))).docs;
-    const rb = $("ad-reports"); rb.innerHTML = rs.length ? "" : "Ingen rapporter."; rb.className = rs.length ? "" : "hint";
-    rs.sort((a, b) => (b.data().at || 0) - (a.data().at || 0)).forEach(d => {
-      const x = d.data(), t = byId.get(x.track);
-      const r = document.createElement("div"); r.className = "list-row";
-      const why = REPORT_REASONS[x.reason] || (x.type === "outdated" ? REPORT_REASONS.outdated : "Annet");
-      const note = x.note || (REPORT_REASONS[x.reason] ? "" : x.reason || "");
-      const who = pubs[x.by]?.name || "ukjent";
-      r.innerHTML = `<span style="flex:1; min-width:0">${x.reason === "offensive" ? "⚑ " : ""}<b>${esc(t?.title || x.track)}</b> – ${esc(why)}${note ? `: ${esc(note)}` : ""}<br><span class="hint">Meldt av ${esc(who)} ${x.at ? new Date(x.at).toLocaleDateString("nb-NO") : ""}${hiddenRep[x.track] ? " · skjult nå" : ""}${t ? ` · av ${esc(t.creatorName || "ukjent")}` : ""}</span></span><button>Vis</button><button>Avvis</button><button>Ta ned</button>`;
-      const [show, dismiss, down] = r.querySelectorAll("button");
-      show.onclick = () => { if (t) { $("prof-bg").classList.remove("show"); map.setView([t.lat, t.lng], 16); play(t); } else toast("Sporet finnes ikke lenger."); };
-      dismiss.onclick = async () => { try { await resolveReport(d, x, false); r.remove(); toast(hiddenRep[x.track] ? "Meldingen er avvist." : "Meldingen er avvist, og sporet vises."); } catch (e) { toast("Feil: " + (e.code || e.message)); } };
-      down.onclick = async () => {
-        if (!t) { toast("Sporet finnes ikke lenger."); return; }
-        if (!confirm(`Ta ned «${t.title || "sporet"}»? Det arkiveres (skjules for alle, men slettes ikke) og kan gjenopprettes under «Arkiverte spor».`)) return;
-        try { await resolveReport(d, x, true); r.remove(); toast("Sporet er tatt ned."); } catch (e) { toast("Feil: " + (e.code || e.message)); }
-      };
-      rb.appendChild(r);
-    });
-  } catch (e) { $("ad-reports").textContent = "Kunne ikke laste rapporter: " + (e.code || e.message); }
+  renderReports($("ad-reports"));
 }
 $("me-btn").onclick = openProfile;
 
@@ -2782,7 +2789,8 @@ function openQueue() {
   const box = $("q");
   const list = tracks.filter(t => t.review === "pending").sort((a, b) => a.createdAt - b.createdAt);
   const edits = tracks.filter(t => t.pendingEdit && !t.legacy).sort((a, b) => (a.editAt || 0) - (b.editAt || 0));
-  box.innerHTML = `<div class="row"><h2 style="flex:1">Godkjenningskø (${list.length + edits.length})</h2><button id="q-x">✕</button></div>
+  box.innerHTML = `<div class="row"><h2 style="flex:1">Godkjenningskø (${list.length + edits.length + (isAdmin() ? reportCount : 0)})</h2><button id="q-x">✕</button></div>
+    ${isAdmin() ? `<h3>⚑ Meldinger</h3><p class="hint">«Avvis» fjerner meldingen (og viser sporet igjen hvis det var skjult). «Ta ned» arkiverer sporet.</p><div id="q-reports" class="hint">Laster …</div><h3 style="margin-top:1rem">Nye spor som skal deles med alle</h3>` : ""}
     <p class="hint">Spor fra nye brukere som skal deles med alle. Til de er godkjent, kan bare vennene til den som laget dem høre dem.</p>
     <div id="q-list">${list.length ? "" : '<p class="hint">Ingen nye spor venter.</p>'}</div>
     <h3 style="margin-top:1rem">Endringer på spor som er delt med alle (${edits.length})</h3>
@@ -2836,6 +2844,7 @@ function openQueue() {
     $("q-edits").appendChild(r);
   });
   $("q-bg").classList.add("show");
+  renderReports($("q-reports"));
 }
 async function review(t, upd, row) {
   try {
@@ -2878,19 +2887,21 @@ function openReport(t) {
 }
 async function sendReport(t, reason, note) {
   await fb.addDoc(fb.collection(fb.db, "sp_reports"), { track: t.id, legacy: !!t.legacy, reason, note: note.slice(0, 500), by: user.uid, at: Date.now() });
+  if (isAdmin()) reportCount++;
   if (reason === "offensive" && !hiddenRep[t.id]) {
     try { await fb.setDoc(fb.doc(fb.db, "sp_hidden", t.id), { by: user.uid, at: Date.now() }); } catch (e) { if (e.code !== "permission-denied") throw e; }   // allerede skjult av en annen
     hiddenRep[t.id] = { at: Date.now() };
     if (current === t) closePlayer("other");
     render();
     toast("Takk! Sporet er skjult til administrator har sett på det.", 4500);
-  } else toast("Takk! Meldingen er sendt til administrator.", 3500);
+  } else toast("Takk! Meldingen er sendt til administrator. Sporet blir liggende til det er sjekket – bare «Krenkende» skjuler det med en gang.", 5000);
 }
 // Admin: behandle en melding. «Ta ned» arkiverer sporet (slettes ikke). «Avvis» fjerner meldingen og viser sporet igjen.
 async function resolveReport(d, x, takeDown) {
   const t = byId.get(x.track);
   if (takeDown && t) await setArchived(t, true);
   await fb.deleteDoc(d.ref);
+  reportCount = Math.max(0, reportCount - 1);
   if (hiddenRep[x.track]) { await fb.deleteDoc(fb.doc(fb.db, "sp_hidden", x.track)).catch(e => console.warn(e)); delete hiddenRep[x.track]; }
   render();
 }
