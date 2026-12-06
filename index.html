@@ -360,6 +360,8 @@
   .sc3 .kremt b { display: inline-block; font-style: normal; animation: pop .5s cubic-bezier(.3, 1.6, .5, 1) 3s both; }
   .uc { border: 1px solid var(--line); border-radius: 14px; padding: .7rem .8rem; margin-top: .6rem; }
   .uc h3 { margin: 0 0 .25rem; font-size: 1rem; }
+  .uc.off { opacity: .55; }
+  .uc-tog { float: right; display: flex; gap: .3rem; align-items: center; margin: 0; font-size: .8rem; color: var(--ink); }
   .uc p { margin: 0 0 .4rem; font-size: .88rem; color: var(--muted); line-height: 1.4; }
 </style>
 </head>
@@ -639,6 +641,7 @@ const MAX_SECONDS_AUTH = 300;       // autoriserte brukere og organisasjoner
 const WORDS_PER_90S = 225;
 const HALF_LIFE_DAYS = 30;          // lyttinger mister halve vekten etter 30 dager
 const NEW_BOOST_DAYS = 14;          // nye spor får ekstra synlighet i 14 dager
+const LISTEN_GAP_H = 20;           // samme økt teller samme spor igjen først etter 20 timer (versjon 12)
 const REPLY_BOOST_DAYS = 7;         // et svar gir sporet ny synlighet i 7 dager
 // Merker som skjules som standard (private ting fra den gamle appen)
 const HIDDEN_TAGS = ["hytte", "hytter", "eiendom"];
@@ -702,7 +705,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "10.7";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "12.0";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -741,7 +744,10 @@ let recLang = store.get("sp-rec-lang", LANGS[browserLang] && browserLang !== "no
 let langFilter = null;              // ett bestemt språk valgt i kartet (null = alle språk jeg forstår)
 let activeMerke = null;             // merke valgt i ordskyen
 let mode = "sofa";                  // modus: sofa | move (forflytning) | activity
-let flags = {};                     // spor-id → uid-er som har meldt «Ikke riktig lenger»
+let hiddenRep = {};                 // spor-id → { at } for spor som er skjult etter melding om krenkende innhold (sp_hidden, versjon 12)
+let pubs = {};                      // bruker-id → { name, iconUrl }: den offentlige delen av profilen (sp_public, versjon 12)
+let tracksLoaded = false;           // sporene er hentet: før det viser «Mine spor» «Laster …» i stedet for «Ingen ennå»
+let ucOff = new Set();              // bruksområder admin har slått av (sp_config/usecases)
 let hiddenMerker = new Set();       // merker admin har skjult fra ordskyen og forslagene
 let corsOk = false, ag = null;      // Web Audio (forsterking) virker bare når Storage-bøtta tillater CORS
 let activeTag = null, walking = false, heatOn = false, carMode = false, carManual = false;
@@ -808,17 +814,27 @@ async function bump(id, add, extra = {}) {
   const d = inc(decayed(local, now));
   stats[id] = { ...d, t: now, boost: Math.max(local.boost || 0, extra.boost || 0) };
   if (!fb || !user) return;
+  // Hver økt (også uten innlogging) teller høyst én gang per spor og type per døgn. Kvitteringen skrives sammen med scoren,
+  // og reglene krever den (versjon 12). Lytting fra besøkende som ikke er logget inn, teller fortsatt.
+  const kind = add.u ? "u" : add.r ? "r" : "l", key = `${id}_${kind}`;
+  const seen = store.get("sp-listens", {});
+  if (seen[key] && now - seen[key] < LISTEN_GAP_H * 3600e3) return;
   try {
     const r = fb.doc(fb.db, "sp_stats", id);
+    const rc = fb.doc(fb.db, "sp_users", user.uid, "listens", key);
     await fb.runTransaction(fb.db, async tx => {
       const snap = await tx.get(r);
+      tx.set(rc, { at: fb.serverTimestamp() });
       const st = snap.exists() ? snap.data() : {};
       const dd = inc(decayed(st, now));
       const next = { s: dd.s, c: dd.c, r: dd.r, u: dd.u, t: now, boost: Math.max(st.boost || 0, extra.boost || 0) };
       tx.set(r, next);
       stats[id] = next;
     });
-  } catch (e) { console.warn("Lyttescore ikke lagret", e); }
+    seen[key] = now;
+    for (const k of Object.keys(seen)) if (now - seen[k] > 2 * DAY) delete seen[k];
+    store.set("sp-listens", seen);
+  } catch (e) { console.warn("Lyttescore ikke lagret", e.code || e); }
 }
 // ---- Avspillinger: bevisste og tekniske avbrudd, lytting på stedet, og en logg per avspilling ----
 // Bevisst avbrudd (✕ eller et annet spor valgt i løpet av de første ~20 s) teller som avbrutt, med dobbel vekt.
@@ -986,10 +1002,10 @@ const endOfDay = ms => { const d = new Date(ms); d.setHours(23, 59, 59, 999); re
 const notYet = t => !!(t.validFrom && Date.now() < t.validFrom);
 const expired = t => !!(t.validTo && Date.now() > endOfDay(t.validTo));
 const inForce = t => !notYet(t) && !expired(t);
-// «Ikke riktig lenger»: meldt av flere enn én skjules til admin eller eieren har sjekket det
-const FLAG_HIDE = 2;
-const flagCount = t => (flags[t.id] || []).length;
-const flagHidden = t => flagCount(t) >= FLAG_HIDE && !isOwn(t) && !isAdmin();
+// «⚑ Meld» (versjon 12): melding om krenkende innhold skjuler sporet for alle med en gang, til admin har sett på det.
+// Eieren og admin ser det fortsatt. Andre grunner skjuler ingenting; de går til admin.
+const reportHidden = t => !!hiddenRep[t.id];
+const flagHidden = t => reportHidden(t) && !isOwn(t) && !isAdmin();
 function baseList({ noMerke = false } = {}) {
   let list = tracks.filter(playable).filter(t => !isMuted(t) && inForce(t) && !flagHidden(t) && langOk(t));
   // Aktiv sekvens: bare postene i sekvensen, uansett kategori- og innspillerfilter
@@ -1233,7 +1249,7 @@ function play(t, { auto = false } = {}) {
   bits.push(pubDate(t));
   const l = trackLang(t); if (l && l !== "no") bits.push("🌐 " + esc(LANGS[l] || l));
   if (t.validTo) bits.push(`gjelder til ${fmtDate(t.validTo)}`);
-  if (flagCount(t)) bits.push(`<span class="stale">⚠ meldt som ikke riktig lenger (${flagCount(t)})</span>`);
+  if (reportHidden(t)) bits.push(`<span class="stale">⚑ skjult etter melding – sjekkes av administrator</span>`);
   if (me) bits.push(fmtDist(dist(me, t)) + " unna");
   if (t.seqName) bits.push(`Sekvens «${esc(t.seqName)}» #${t.seqNo}${isTimed(t) ? ` av ${seqMeta[t.seqId].list.length} · ⏱ med tidtaking${seqMeta[t.seqId].limit ? ` (${seqMeta[t.seqId].limit} min)` : ""}` : ""}`);
   if (isLocked(t) && !inTest(t) && unlocks[t.id]) bits.push(`🔓 Låst opp ${new Date(unlocks[t.id]).toLocaleDateString("nb-NO")}`);
@@ -1338,12 +1354,11 @@ function renderActions(t) {
   if (isTimed(t)) add("🏁 Resultater", () => openResults(t.seqId));
   add("📣 Utfordre", () => challenge(t));
   add("🔗 Del", () => shareLink(t, t.title || "SoundPin"));
-  if (!isOwn(t)) add("⚠ Ikke riktig lenger", () => flagOutdated(t));
-  if (!t.legacy) add("⚑ Rapporter", () => report(t));
+  if (!isOwn(t)) add("⚑ Meld", () => openReport(t));
   if (fb && user && !t.legacy && isVerifier()) {
     add(t.label === "verified" ? "Fjern verifisering" : "✓ Verifiser", () => setLabel(t, t.label === "verified" ? "local" : "verified"));
   }
-  if (fb && user && !t.legacy && isVerifier() && t.review === "pending") add("✅ Godkjenningskø", openQueue);
+  if (fb && user && !t.legacy && isVerifier() && (t.review === "pending" || t.pendingEdit)) add("✅ Godkjenningskø", openQueue);
   if (fb && user && !t.legacy && isAdmin() && !isOwn(t) && t.visibility === "public") add("⤺ Trekk tilbake", () => {
     const note = prompt("Hvorfor trekkes sporet tilbake? (vises for den som laget det)", ""); if (note == null) return;
     review(t, { visibility: "friends", review: "rejected", reviewNote: note.slice(0, 300) });
@@ -1483,11 +1498,16 @@ function unlock(t) {
   bump(t.id, "u");
   if (fb && user) fb.setDoc(fb.doc(fb.db, "sp_users", user.uid, "unlocks", t.id), { at }).catch(e => console.warn("Opplåsing ikke lagret", e));
 }
+// Mens man spiller inn eller skjemaet for nytt spor er åpent (også mens man velger sted), spilles ingenting av seg selv,
+// og ingen spor låses opp. Spor man passerer i mellomtiden, må man tilbake til (besluttet 6.12, versjon 12).
+const composing = () => !!H.rec || $("rec-bg").classList.contains("show") || document.body.classList.contains("picking");
+function stopForComposing() { if (current) closePlayer("other"); }   // teknisk avbrudd: trekker ikke ned lyttescoren
 function checkNearby() {
   if (!walking || !me) return;
   checkRun();
   // Hysterese: spor som er spilt kan utløses igjen først når du har vært et stykke utenfor
   for (const [id, v] of armed) { const t = byId.get(id); if (v === false && (!t || dist(me, t) > rearmAt(t))) armed.delete(id); }
+  if (composing()) { if (carMode) $("car-next").textContent = ""; return; }
   // Stedslåste og skjulte spor låses opp når du er innenfor radiusen
   const opened = [];
   baseList().forEach(t => { if (!isUnlocked(t) && segDist(prevMe, me, t) <= lockReach(t)) { unlock(t); opened.push(t); } });
@@ -1613,6 +1633,12 @@ let seqMeta = {};                   // sekvens-id → { name, timed, limit (min)
 function computeSequences() {
   const groups = {};
   tracks.forEach(t => { t.seqDir = null; if (t.seqId) (groups[t.seqId] ||= []).push(t); });
+  // Bare poster fra den som laget sekvensen regnes med (den eldste posten), så andre ikke kan legge inn egne poster (versjon 12)
+  for (const [id, g] of Object.entries(groups)) {
+    const owner = g.reduce((a, b) => ((b.createdAt || 0) < (a.createdAt || 0) ? b : a)).creator;
+    g.forEach(t => { if (t.creator !== owner) { t.seqId = null; t.seqName = null; } });
+    groups[id] = g.filter(t => t.creator === owner);
+  }
   Object.values(groups).forEach(g => {
     g.sort((a, b) => a.seqNo - b.seqNo);
     if (g.length < 2) return;
@@ -1796,11 +1822,31 @@ function normTrack(id, d) {
   return { id, ...d, cats: d.cats || mig.cats, tags: d.cats ? (d.tags || []) : mig.tags, internal: mig ? mig.internal : (d.internal || []),
     label: d.label || "local", createdAt: d.createdAt || 0, seqNo: d.seqNo || 0 };
 }
+// Navn og bilde hentes fra eierens offentlige profil, så alle sporene får det nye bildet når det byttes (versjon 12).
+// Gamle spor har navnet lagret på sporet; det brukes bare til profilen er lastet.
+function applyPubs(list) {
+  list.forEach(t => { const p = !t.legacy && t.creator && pubs[t.creator]; if (p) { t.creatorName = p.name || t.creatorName || ""; t.creatorIcon = p.iconUrl || null; } });
+}
+async function loadPubs() {
+  try { const m = {}; (await fb.getDocs(fb.collection(fb.db, "sp_public"))).forEach(d => m[d.id] = d.data()); pubs = m; }
+  catch (e) { console.warn("Offentlige profiler ikke lastet", e.code || e); }
+}
+// Den offentlige profilen holdes i takt med den private (navn og bilde)
+async function syncPub() {
+  if (!isReal() || !profile) return;
+  const want = { name: (profile.name || "").slice(0, 60), iconUrl: profile.iconUrl || null };
+  const have = pubs[user.uid];
+  if (have && have.name === want.name && (have.iconUrl || null) === want.iconUrl) return;
+  try { await fb.setDoc(fb.doc(fb.db, "sp_public", user.uid), { ...want, at: Date.now() }); pubs[user.uid] = want; }
+  catch (e) { console.warn("Offentlig profil ikke lagret", e.code || e); }
+}
 function setTracks(list) {
+  applyPubs(list);
   tracks = list; byId = new Map(list.map(t => [t.id, t]));
   computeSequences(); renderTags(); renderRecFilter(); renderLangFilter(); render(); renderCloud(); renderRun();
 }
 async function loadAll() {
+  tracksLoaded = false;
   if (!rawLegacy) {
     try { rawLegacy = await (await fetch("data/pins.json")).json(); }
     catch (e) { $("status").textContent = "Kunne ikke laste arkivet: " + e.message; rawLegacy = []; }
@@ -1810,30 +1856,29 @@ async function loadAll() {
   let fresh = [];
   if (fb) {
     const { collection, query, where, getDocs } = fb;
-    try { archiveMeta = {}; (await getDocs(collection(fb.db, "sp_archive"))).forEach(d => archiveMeta[d.id] = d.data()); }
-    catch (e) { console.warn("Arkivrydding ikke lastet", e); }
-    try { legacyOwners = {}; (await getDocs(collection(fb.db, "sp_legacy_owners"))).forEach(d => legacyOwners[d.id] = d.data()); }
-    catch (e) { console.warn("Arkiveiere ikke lastet", e); }
+    // Alt hentes samtidig i stedet for etter hverandre (versjon 12): oppstarten går raskere, særlig på mobilnett
     const col = collection(fb.db, "sp_tracks");
     const qs = [query(col, where("visibility", "==", "public"))];
     if (user) { qs.push(query(col, where("creator", "==", user.uid))); qs.push(query(col, where("allowed", "array-contains", user.uid))); }
     if (isVerifier()) qs.push(query(col, where("review", "==", "pending")));
     const seen = new Map();
-    for (const q of qs) {
-      try { (await getDocs(q)).forEach(s => seen.set(s.id, normTrack(s.id, s.data()))); }
-      catch (e) { console.warn("Spørring feilet", e); }
-    }
+    const each = (name, fn) => fn().catch(e => console.warn(name + " ikke lastet", e.code || e));
+    await Promise.all([
+      each("Arkivrydding", async () => { const m = {}; (await getDocs(collection(fb.db, "sp_archive"))).forEach(d => m[d.id] = d.data()); archiveMeta = m; }),
+      each("Arkiveiere", async () => { const m = {}; (await getDocs(collection(fb.db, "sp_legacy_owners"))).forEach(d => m[d.id] = d.data()); legacyOwners = m; }),
+      ...qs.map(q => each("Spor", async () => (await getDocs(q)).forEach(s => seen.set(s.id, normTrack(s.id, s.data()))))),
+      each("Lyttescore", async () => (await getDocs(collection(fb.db, "sp_stats"))).forEach(s => stats[s.id] = s.data())),
+      each("Skjulte spor", async () => { const m = {}; (await getDocs(collection(fb.db, "sp_hidden"))).forEach(s => m[s.id] = s.data()); hiddenRep = m; }),
+      each("Profiler", loadPubs),
+      each("Skjulte merker", async () => { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "tags")); hiddenMerker = new Set(c.exists() ? c.data().hidden || [] : []); }),
+      each("Eksempelspor", async () => { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "tips")); tipsCfg = c.exists() ? c.data().ex || {} : {}; }),
+      each("Bruksområder", async () => { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "usecases")); ucOff = new Set(c.exists() ? c.data().off || [] : []); })
+    ]);
     fresh = [...seen.values()];
-    try { (await getDocs(collection(fb.db, "sp_stats"))).forEach(s => stats[s.id] = s.data()); }
-    catch (e) { console.warn("Lyttescore ikke lastet", e); }
-    try { flags = {}; (await getDocs(collection(fb.db, "sp_flags"))).forEach(s => flags[s.id] = s.data().by || []); }
-    catch (e) { console.warn("Meldinger om «ikke riktig lenger» ikke lastet", e.code || e); }
-    try { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "tags")); hiddenMerker = new Set(c.exists() ? c.data().hidden || [] : []); }
-    catch (e) { console.warn("Skjulte merker ikke lastet", e.code || e); }
-    try { const c = await fb.getDoc(fb.doc(fb.db, "sp_config", "tips")); tipsCfg = c.exists() ? c.data().ex || {} : {}; }
-    catch (e) { console.warn("Eksempelspor ikke lastet", e.code || e); }
   }
+  tracksLoaded = true;
   setTracks([...legacyAll(), ...fresh]);
+  if (document.getElementById("pf-tracks")) { renderMyTracks(); renderMySeqs(); }
   if (fb) { tipsReady = true; tipWhenReady(); exampleArrived(); }
   // Står bruksområdene åpne mens eksemplene lastes, tegnes de på nytt, så de ikke ser ut til å mangle (10.6)
   if ($("help-bg").classList.contains("show") && !helpPick) openHelp();
@@ -1961,6 +2006,7 @@ async function afterSignIn() {
   await claimLegacy();
   await handleInvite();
   await loadAll();
+  await syncPub(); applyPubs(tracks); render();
   syncFriendAccess();
   expiryNotice();
 }
@@ -1969,12 +2015,12 @@ const EXPIRY_WARN_DAYS = 3;
 function expiryNotice() {
   if (!isReal()) return;
   const soon = tracks.filter(t => t.creator === user.uid && t.validTo && !expired(t) && endOfDay(t.validTo) - Date.now() < EXPIRY_WARN_DAYS * DAY);
-  const flagged = tracks.filter(t => t.creator === user.uid && flagCount(t));
+  const flagged = tracks.filter(t => t.creator === user.uid && reportHidden(t));
   const key = new Date().toDateString();
   if ((!soon.length && !flagged.length) || store.get("sp-expiry-notice") === key) return;
   store.set("sp-expiry-notice", key);
   const msg = [soon.length ? `${soon.length === 1 ? `«${soon[0].title || "Et spor"}» utløper` : `${soon.length} av sporene dine utløper`} snart` : "",
-    flagged.length ? `${flagged.length === 1 ? `«${flagged[0].title || "Et spor"}» er` : `${flagged.length} spor er`} meldt som ikke riktig lenger` : ""].filter(Boolean).join(", og ");
+    flagged.length ? `${flagged.length === 1 ? `«${flagged[0].title || "Et spor"}» er` : `${flagged.length} spor er`} skjult etter en melding og sjekkes av administrator` : ""].filter(Boolean).join(", og ");
   setTimeout(() => toast(`⏳ ${msg}.`, 9000, { label: "Mine spor", fn: openProfile }), 1500);
 }
 // Opplåste spor følger kontoen: slå sammen det som ligger på telefonen med det som ligger i Firebase
@@ -2148,6 +2194,7 @@ function renderRecList() {
 function renderMySeqs() {
   const box = $("pf-seqs"); if (!box) return;
   const ids = [...new Set(tracks.filter(t => t.seqId && !t.legacy && !t.archived && t.creator === user.uid).map(t => t.seqId))];
+  if (!ids.length && !tracksLoaded) { box.innerHTML = '<div class="hint">Laster …</div>'; return; }
   if (!ids.length) { box.innerHTML = '<div class="hint">Ingen ennå. En sekvens er en quiz, skattejakt eller rute med poster i rekkefølge. Velg «+ Ny sekvens» under Avansert når du lager et spor.</div>'; return; }
   box.innerHTML = "";
   ids.forEach(id => {
@@ -2172,6 +2219,7 @@ function renderMyTracks() {
   const mine = tracks.filter(t => t.creator === user.uid && !t.legacy).sort((a, b) => b.createdAt - a.createdAt);
   const old = tracks.filter(t => t.legacy && t.creator === user.uid && !t.archived).length;
   if (old) setTimeout(() => box.insertAdjacentHTML("afterbegin", `<div class="hint">${old} spor fra den gamle appen er knyttet til deg.</div>`), 0);
+  if (!mine.length && !tracksLoaded) { box.innerHTML = '<div class="hint">Laster …</div>'; return; }
   if (!mine.length) { box.innerHTML = '<div class="hint">Ingen ennå. Hold fingeren på krysset i kartet i 2 sekunder for å lage ditt første spor.</div>'; return; }
   const VIS = { private: "Bare meg", friends: "Venner", public: "Alle" };
   box.innerHTML = "";
@@ -2182,11 +2230,10 @@ function renderMyTracks() {
     r.innerHTML = `<span><b>${esc(t.title || "Uten navn")}</b>${t.replyTo ? " (svar)" : ""}<br><span class="hint">
       ${new Date(t.createdAt).toLocaleDateString("nb-NO")} · ${VIS[t.visibility] || ""}${isLocked(t) ? " · " + ACCESS_NAMES[accessOf(t)].toLowerCase() : ""} · ${trackRadius(t)} m${t.review === "pending" ? " · <b>venter på godkjenning</b>" : t.review === "rejected" ? ` · <b>avvist</b>${t.reviewNote ? ": " + esc(t.reviewNote) : ""}` : ""}${t.seqName ? ` · ${esc(t.seqName)} #${t.seqNo}` : ""}${t.cats?.length ? " · " + t.cats.map(catName).map(esc).join(", ") : ""}${t.lang ? " · " + esc(LANGS[t.lang] || t.lang) : ""}<br>
       ${expired(t) ? `<span class="stale">⏳ Utløpt ${fmtDate(t.validTo)} – vises ikke. Trykk Rediger og sett en ny til-dato.</span><br>` : notYet(t) ? `Vises fra ${fmtDate(t.validFrom)}<br>` : t.validTo ? `Gjelder til ${fmtDate(t.validTo)}<br>` : ""}
-      ${flagCount(t) ? `<span class="stale">⚠ Meldt som ikke riktig lenger (${flagCount(t)})${flagCount(t) >= FLAG_HIDE ? " – skjult for andre til det er sjekket" : ""}</span><br>` : ""}
+      ${t.pendingEdit ? `<b>✏️ Endring venter på godkjenning</b><br>` : t.reviewNote && t.review !== "rejected" && t.visibility === "public" ? `<span class="stale">✏️ Endringen ble ikke godkjent: ${esc(t.reviewNote)}</span><br>` : ""}${reportHidden(t) ? `<span class="stale">⚑ Skjult for andre etter en melding om krenkende innhold. Administrator ser på det.</span><br>` : ""}
       Score ${Math.round(quality(t) * 100)} % · ${Math.round(d.s)} startet · ${Math.round(d.c)} hørt ferdig · ${replies} svar</span></span>
-      <button>Vis</button><button>Rediger</button><button>Slett</button>${flagCount(t) ? "<button>Nullstill ⚠</button>" : ""}`;
-    const [show, edit, del, unflag] = r.querySelectorAll("button");
-    if (unflag) unflag.onclick = () => { if (confirm("Har du sjekket at sporet stemmer? Da nullstilles meldingene og sporet vises igjen.")) clearFlags(t); };
+      <button>Vis</button><button>Rediger</button><button>Slett</button>`;
+    const [show, edit, del] = r.querySelectorAll("button");
     edit.onclick = () => { $("prof-bg").classList.remove("show"); openRecorder({ edit: t }); };
     show.onclick = () => { $("prof-bg").classList.remove("show"); const p = t.replyTo ? byId.get(t.replyTo) || t : t; map.setView([p.lat, p.lng], 17); play(t); };
     del.onclick = async () => {
@@ -2210,7 +2257,8 @@ async function saveProfile() {
     }
     await fb.updateDoc(fb.doc(fb.db, "sp_users", user.uid), upd);
     Object.assign(profile, upd); updateMeButton();
-    $("prof-bg").classList.remove("show"); toast("Profilen er lagret. Nye spor får det nye ikonet.");
+    await syncPub(); applyPubs(tracks); render();
+    $("prof-bg").classList.remove("show"); toast("Profilen er lagret. Alle sporene dine viser nå det nye navnet og bildet.");
   } catch (e) { $("pf-err").textContent = "Kunne ikke lagre: " + (e.code || e.message); }
   btn.disabled = false;
 }
@@ -2245,7 +2293,7 @@ async function openNewest() {
 }
 async function renderAdmin() {
   const box = $("pf-admin");
-  const pending = tracks.filter(t => t.review === "pending").length;
+  const pending = tracks.filter(t => t.review === "pending" || (t.pendingEdit && !t.legacy)).length;
   box.innerHTML = `<label>Administrasjon</label>
     <div class="row"><button id="ad-queue" style="flex:1">✅ Godkjenningskø (${pending})</button>${isAdmin() ? '<button id="ad-archive" style="flex:1">🧹 Rydd arkivet</button>' : ""}</div>
     ${isAdmin() ? `<div class="row" style="margin-top:.4rem"><button id="ad-lost" style="flex:1">🧩 Tapte spor (${lostRaw.filter(x => !archiveMeta[x.id]?.status).length})</button><button id="ad-loud" style="flex:1">🔊 Mål lydstyrke</button></div>` : ""}
@@ -2288,17 +2336,20 @@ async function renderAdmin() {
   try {
     const rs = (await fb.getDocs(fb.collection(fb.db, "sp_reports"))).docs;
     const rb = $("ad-reports"); rb.innerHTML = rs.length ? "" : "Ingen rapporter."; rb.className = rs.length ? "" : "hint";
-    rs.forEach(d => {
+    rs.sort((a, b) => (b.data().at || 0) - (a.data().at || 0)).forEach(d => {
       const x = d.data(), t = byId.get(x.track);
       const r = document.createElement("div"); r.className = "list-row";
-      const out = x.type === "outdated";
-      r.innerHTML = `<span>${out ? "⚠ " : ""}${esc(t?.title || x.track)} – ${esc(x.reason || "")}${out && t ? ` <span class="hint">(${flagCount(t)} meldinger)</span>` : ""}</span><button>Vis</button><button>${out ? "Kontrollert" : "Ferdig"}</button>`;
-      const [show, done] = r.querySelectorAll("button");
-      show.onclick = () => { if (t) { $("prof-bg").classList.remove("show"); map.setView([t.lat, t.lng], 16); play(t); } };
-      // «Kontrollert» fjerner også meldingene, så sporet vises igjen
-      done.onclick = async () => {
-        try { await fb.deleteDoc(d.ref); if (out) { await fb.deleteDoc(fb.doc(fb.db, "sp_flags", x.track)).catch(() => {}); delete flags[x.track]; render(); } r.remove(); }
-        catch (e) { toast("Feil: " + (e.code || e.message)); }
+      const why = REPORT_REASONS[x.reason] || (x.type === "outdated" ? REPORT_REASONS.outdated : "Annet");
+      const note = x.note || (REPORT_REASONS[x.reason] ? "" : x.reason || "");
+      const who = pubs[x.by]?.name || "ukjent";
+      r.innerHTML = `<span style="flex:1; min-width:0">${x.reason === "offensive" ? "⚑ " : ""}<b>${esc(t?.title || x.track)}</b> – ${esc(why)}${note ? `: ${esc(note)}` : ""}<br><span class="hint">Meldt av ${esc(who)} ${x.at ? new Date(x.at).toLocaleDateString("nb-NO") : ""}${hiddenRep[x.track] ? " · skjult nå" : ""}${t ? ` · av ${esc(t.creatorName || "ukjent")}` : ""}</span></span><button>Vis</button><button>Avvis</button><button>Ta ned</button>`;
+      const [show, dismiss, down] = r.querySelectorAll("button");
+      show.onclick = () => { if (t) { $("prof-bg").classList.remove("show"); map.setView([t.lat, t.lng], 16); play(t); } else toast("Sporet finnes ikke lenger."); };
+      dismiss.onclick = async () => { try { await resolveReport(d, x, false); r.remove(); toast(hiddenRep[x.track] ? "Meldingen er avvist." : "Meldingen er avvist, og sporet vises."); } catch (e) { toast("Feil: " + (e.code || e.message)); } };
+      down.onclick = async () => {
+        if (!t) { toast("Sporet finnes ikke lenger."); return; }
+        if (!confirm(`Ta ned «${t.title || "sporet"}»? Det arkiveres (skjules for alle, men slettes ikke) og kan gjenopprettes under «Arkiverte spor».`)) return;
+        try { await resolveReport(d, x, true); r.remove(); toast("Sporet er tatt ned."); } catch (e) { toast("Feil: " + (e.code || e.message)); }
       };
       rb.appendChild(r);
     });
@@ -2345,6 +2396,12 @@ async function loadClaims() {
 // «Brukere og roller»: e-post, rolle, egne spor og arkivspor, og e-poster som venter på innlogging
 async function renderAdminUsers() {
   const us = (await fb.getDocs(fb.collection(fb.db, "sp_users"))).docs;
+  // Brukere som ikke har åpnet appen siden versjon 12, mangler offentlig profil: admin fyller den ut fra den private
+  for (const d of us) {
+    const u = d.data(); if (pubs[d.id] || !u.name) continue;
+    const pub = { name: String(u.name).slice(0, 60), iconUrl: u.iconUrl || null };
+    try { await fb.setDoc(fb.doc(fb.db, "sp_public", d.id), { ...pub, at: Date.now() }); pubs[d.id] = pub; } catch (e) { console.warn("sp_public", e.code); break; }
+  }
   const emails = {};
   try { (await fb.getDocs(fb.collection(fb.db, "sp_emails"))).forEach(d => emails[d.id] = d.data().email); } catch (e) { console.info("sp_emails", e.code); }
   const claims = await loadClaims(), counts = legacyCounts();
@@ -2512,13 +2569,15 @@ async function arOwners() {
       <div class="row" style="flex-wrap:wrap; margin-top:.3rem">
         <input type="text" placeholder="Navn" value="${esc(o.name || u.displayName || u.name || "")}" style="flex:1; min-width:140px">
         <input type="text" placeholder="E-post (valgfritt)" inputmode="email" value="${esc(AR.claims[lu] || u.email || "")}" style="flex:1; min-width:160px">
-        <label style="display:flex; gap:.3rem; align-items:center; margin:0; color:var(--ink)"><input type="checkbox" ${o.showName ? "checked" : ""}> Vis navn</label>
+        <label style="display:flex; gap:.3rem; align-items:center; margin:0; color:var(--ink)"><input type="checkbox" data-k="show" ${o.showName ? "checked" : ""}> Vis navn</label>
+        <label style="display:flex; gap:.3rem; align-items:center; margin:0; color:var(--ink)" title="Personen har gitt generell tillatelse til at innholdet brukes videre"><input type="checkbox" data-k="consent" ${o.consentAt ? "checked" : ""}> Samtykke gitt${o.consentAt ? ` ${new Date(o.consentAt).toLocaleDateString("nb-NO")}` : ""}</label>
         <button>Lagre</button>
       </div>`;
-    const [name, email] = r.querySelectorAll("input[type=text]"), show = r.querySelector("input[type=checkbox]");
+    const [name, email] = r.querySelectorAll("input[type=text]"), show = r.querySelector('[data-k="show"]'), consent = r.querySelector('[data-k="consent"]');
     r.querySelector("button").onclick = async () => {
       try {
-        const doc = { name: name.value.trim(), showName: show.checked, linkedUid: o.linkedUid || null };
+        // Samtykke (versjon 12): datoen settes første gang det krysses av, og beholdes til det tas bort
+        const doc = { name: name.value.trim(), showName: show.checked, linkedUid: o.linkedUid || null, consentAt: consent.checked ? (o.consentAt || Date.now()) : null };
         await fb.setDoc(fb.doc(fb.db, "sp_legacy_owners", lu), doc);
         legacyOwners[lu] = doc;
         const em = email.value.trim().toLowerCase(), old = AR.claims[lu];
@@ -2722,9 +2781,13 @@ function openQueue() {
   if (!isVerifier()) return;
   const box = $("q");
   const list = tracks.filter(t => t.review === "pending").sort((a, b) => a.createdAt - b.createdAt);
-  box.innerHTML = `<div class="row"><h2 style="flex:1">Godkjenningskø (${list.length})</h2><button id="q-x">✕</button></div>
+  const edits = tracks.filter(t => t.pendingEdit && !t.legacy).sort((a, b) => (a.editAt || 0) - (b.editAt || 0));
+  box.innerHTML = `<div class="row"><h2 style="flex:1">Godkjenningskø (${list.length + edits.length})</h2><button id="q-x">✕</button></div>
     <p class="hint">Spor fra nye brukere som skal deles med alle. Til de er godkjent, kan bare vennene til den som laget dem høre dem.</p>
-    <div id="q-list">${list.length ? "" : '<p class="hint">Ingen spor venter.</p>'}</div>`;
+    <div id="q-list">${list.length ? "" : '<p class="hint">Ingen nye spor venter.</p>'}</div>
+    <h3 style="margin-top:1rem">Endringer på spor som er delt med alle (${edits.length})</h3>
+    <p class="hint">Til endringen er godkjent, hører alle den godkjente utgaven.</p>
+    <div id="q-edits">${edits.length ? "" : '<p class="hint">Ingen endringer venter.</p>'}</div>`;
   $("q-x").onclick = () => { box.querySelectorAll("audio").forEach(a => a.pause()); $("q-bg").classList.remove("show"); };
   list.forEach(t => {
     const r = document.createElement("div"); r.className = "q-item";
@@ -2744,6 +2807,34 @@ function openQueue() {
     };
     $("q-list").appendChild(r);
   });
+  const FIELD_NAMES = { title: "Tittel", desc: "Beskrivelse", lang: "Språk", cats: "Kategori", tags: "Merker", validFrom: "Fra", validTo: "Til", radius: "Radius", access: "Tilgang", lat: "Sted", text: "Tekst", codeHash: "Kodeord", codeReveal: "Svartekst", imageUrl: "Bilde" };
+  const show = v => v == null || v === "" ? "–" : Array.isArray(v) ? v.join(", ") : String(v);
+  edits.forEach(t => {
+    const pe = t.pendingEdit, r = document.createElement("div"); r.className = "q-item";
+    const rows = Object.keys(pe).filter(k => FIELD_NAMES[k]).map(k => k === "imageUrl" ? `<div><b>Bilde:</b> <img src="${esc(pe.imageUrl || "")}" style="max-height:80px; vertical-align:middle"></div>`
+      : k === "lat" ? `<div><b>Sted:</b> flyttet ${Math.round(dist(t, { lat: pe.lat, lng: pe.lng ?? t.lng }))} m</div>`
+      : k === "codeHash" ? `<div><b>Kodeord:</b> endret</div>`
+      : `<div><b>${FIELD_NAMES[k]}:</b> <s>${esc(show(t[k]))}</s> → ${esc(show(pe[k]))}</div>`).join("");
+    r.innerHTML = `<div><b>${esc(t.title || "Uten navn")}</b> <span class="hint">av ${esc(t.creatorName || "ukjent")} · endret ${new Date(t.editAt || Date.now()).toLocaleDateString("nb-NO")}</span></div>
+      <div class="hint" style="margin-top:.3rem">${rows || "Ingen synlige endringer."}</div>
+      <div class="row" style="margin-top:.4rem"><button>🧭 Vis</button><button class="ar-arch" style="flex:1">Avvis</button><button class="ar-keep" style="flex:1">Godkjenn</button></div>`;
+    const [showB, rej, ok] = r.querySelectorAll("button");
+    showB.onclick = () => { $("q-bg").classList.remove("show"); map.setView([t.lat, t.lng], 16); play(t); };
+    ok.onclick = async () => {
+      try {
+        await fb.updateDoc(fb.doc(fb.db, "sp_tracks", t.id), { ...pe, pendingEdit: fb.deleteField(), editAt: fb.deleteField(), reviewNote: null, reviewedBy: user.uid, reviewedAt: Date.now() });
+        Object.assign(t, pe); delete t.pendingEdit; delete t.editAt; t.reviewNote = null; r.remove(); setTracks([...tracks]); toast("Endringen er godkjent.");
+      } catch (e) { toast("Kunne ikke lagre: " + (e.code || e.message), 6000); }
+    };
+    rej.onclick = async () => {
+      const note = prompt("Begrunnelse (vises for den som laget sporet):", ""); if (note == null) return;
+      try {
+        await fb.updateDoc(fb.doc(fb.db, "sp_tracks", t.id), { pendingEdit: fb.deleteField(), editAt: fb.deleteField(), reviewNote: note.slice(0, 300), reviewedBy: user.uid, reviewedAt: Date.now() });
+        delete t.pendingEdit; delete t.editAt; t.reviewNote = note.slice(0, 300); r.remove(); toast("Endringen er avvist. Den godkjente utgaven blir stående.");
+      } catch (e) { toast("Kunne ikke lagre: " + (e.code || e.message), 6000); }
+    };
+    $("q-edits").appendChild(r);
+  });
   $("q-bg").classList.add("show");
 }
 async function review(t, upd, row) {
@@ -2755,30 +2846,53 @@ async function review(t, upd, row) {
 }
 
 // ================= Moderering =================
-async function report(t) {
-  if (!fb || !user) { toast("Rapportering krever at innlogging er satt opp."); return; }
-  const reason = prompt("Hva er galt med sporet?");
-  if (reason == null) return;
-  try { await fb.addDoc(fb.collection(fb.db, "sp_reports"), { track: t.id, reason: reason.slice(0, 500), by: user.uid, at: Date.now() }); toast("Takk, rapporten er sendt."); }
-  catch (e) { toast("Kunne ikke sende: " + (e.code || e.message)); }
+// «⚑ Meld» (versjon 12) erstatter «Ikke riktig lenger» og «Rapporter». Krever ekte innlogging. Bare admin ser hvem som har meldt.
+// Felt en endring som venter på godkjenning kan inneholde (samme liste står i firestore.rules)
+const EDIT_FIELDS = ["title", "desc", "lang", "cats", "tags", "internal", "validFrom", "validTo", "radius", "access", "hidden", "reveal", "lat", "lng", "text", "duration", "codeHash", "codeReveal", "imageUrl"];
+const REPORT_REASONS = { outdated: "Ikke riktig lenger", misleading: "Misvisende", offensive: "Krenkende eller upassende", other: "Annet" };
+function openReport(t) {
+  if (!fb || !isReal()) { openProfile(); toast("Logg inn for å melde et spor."); return; }
+  let bg = $("meld-bg");
+  if (!bg) { bg = document.createElement("div"); bg.className = "sheet-bg"; bg.id = "meld-bg"; bg.innerHTML = '<div class="sheet" id="meld"></div>'; document.body.appendChild(bg); }
+  const box = $("meld");
+  box.innerHTML = `<div class="row"><h2 style="flex:1">⚑ Meld «${esc(t.title || "sporet")}»</h2><button id="meld-x">✕</button></div>
+    <p class="hint">Hva er galt? Meldingen går til administrator. Den som laget sporet, får ikke vite hvem som meldte.</p>
+    <div class="chips" id="meld-r">${Object.entries(REPORT_REASONS).map(([k, v]) => `<button type="button" data-r="${k}">${v}</button>`).join("")}</div>
+    <div class="hint" id="meld-off" style="display:none; margin-top:.4rem">Krenkende innhold skjules for alle med en gang, til administrator har sett på det.</div>
+    <label for="meld-note">Kommentar (valgfritt)</label><textarea id="meld-note" rows="3" maxlength="500"></textarea>
+    <div class="err" id="meld-err"></div>
+    <div class="footer"><button id="meld-cancel">Avbryt</button><button id="meld-send" class="primary" disabled>Send</button></div>`;
+  let reason = null;
+  box.querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
+    reason = b.dataset.r; box.querySelectorAll("[data-r]").forEach(x => x.classList.toggle("on", x === b));
+    $("meld-off").style.display = reason === "offensive" ? "" : "none"; $("meld-send").disabled = false;
+  });
+  const close = () => bg.classList.remove("show");
+  $("meld-x").onclick = close; $("meld-cancel").onclick = close;
+  $("meld-send").onclick = async () => {
+    $("meld-send").disabled = true;
+    try { await sendReport(t, reason, $("meld-note").value.trim()); close(); }
+    catch (e) { $("meld-err").textContent = "Kunne ikke sende: " + (e.code || e.message); $("meld-send").disabled = false; }
+  };
+  bg.classList.add("show");
 }
-// «Ikke riktig lenger»: meldingen går til eieren (sporet merkes) og admin (rapport). Flere meldinger skjuler sporet til det er sjekket.
-async function flagOutdated(t) {
-  if (!fb || !user) { toast("Dette krever at innlogging er satt opp."); return; }
-  if ((flags[t.id] || []).includes(user.uid)) { toast("Du har allerede meldt at dette sporet ikke stemmer lenger."); return; }
-  const note = prompt("Hva stemmer ikke lenger? (valgfritt)", "");
-  if (note == null) return;
-  try {
-    await fb.setDoc(fb.doc(fb.db, "sp_flags", t.id), { by: fb.arrayUnion(user.uid), at: Date.now() }, { merge: true });
-    flags[t.id] = [...(flags[t.id] || []), user.uid];
-    await fb.addDoc(fb.collection(fb.db, "sp_reports"), { track: t.id, reason: ("Ikke riktig lenger" + (note.trim() ? ": " + note.trim() : "")).slice(0, 500), type: "outdated", by: user.uid, at: Date.now() });
-    toast(flagCount(t) >= FLAG_HIDE ? "Takk! Sporet skjules til det er sjekket." : "Takk! Eieren og administrator får beskjed.", 4000);
-    render(); renderMyTracksIfOpen();
-  } catch (e) { toast("Kunne ikke melde: " + (e.code || e.message) + ". Er de nye sikkerhetsreglene publisert?", 6000); }
+async function sendReport(t, reason, note) {
+  await fb.addDoc(fb.collection(fb.db, "sp_reports"), { track: t.id, legacy: !!t.legacy, reason, note: note.slice(0, 500), by: user.uid, at: Date.now() });
+  if (reason === "offensive" && !hiddenRep[t.id]) {
+    try { await fb.setDoc(fb.doc(fb.db, "sp_hidden", t.id), { by: user.uid, at: Date.now() }); } catch (e) { if (e.code !== "permission-denied") throw e; }   // allerede skjult av en annen
+    hiddenRep[t.id] = { at: Date.now() };
+    if (current === t) closePlayer("other");
+    render();
+    toast("Takk! Sporet er skjult til administrator har sett på det.", 4500);
+  } else toast("Takk! Meldingen er sendt til administrator.", 3500);
 }
-async function clearFlags(t) {
-  try { await fb.deleteDoc(fb.doc(fb.db, "sp_flags", t.id)); delete flags[t.id]; render(); renderMyTracksIfOpen(); toast("Meldingene er nullstilt, og sporet vises igjen."); }
-  catch (e) { toast("Kunne ikke nullstille: " + (e.code || e.message), 5000); }
+// Admin: behandle en melding. «Ta ned» arkiverer sporet (slettes ikke). «Avvis» fjerner meldingen og viser sporet igjen.
+async function resolveReport(d, x, takeDown) {
+  const t = byId.get(x.track);
+  if (takeDown && t) await setArchived(t, true);
+  await fb.deleteDoc(d.ref);
+  if (hiddenRep[x.track]) { await fb.deleteDoc(fb.doc(fb.db, "sp_hidden", x.track)).catch(e => console.warn(e)); delete hiddenRep[x.track]; }
+  render();
 }
 function renderMyTracksIfOpen() { if (document.getElementById("pf-tracks")) renderMyTracks(); }
 async function setLabel(t, label) {
@@ -2830,7 +2944,8 @@ function canRecord() {
 }
 function openRecorder({ replyTo = null, recorded = null, edit = null } = {}) {
   if (!canRecord()) return;
-  if (edit && edit.visibility === "public" && !canPublic()) { toast("Spor som er delt med alle kan bare endres av autoriserte brukere. Kontakt en administrator.", 5000); return; }
+  stopForComposing();
+  if (edit?.pendingEdit) toast("En tidligere endring venter på godkjenning. Lagrer du nå, erstatter den nye endringen den.", 5000);
   Object.assign(R, { kind: edit ? (edit.kind || "audio") : "audio", blob: null, mime: "", duration: 0, replyTo: edit ? (edit.replyTo ? byId.get(edit.replyTo) || { id: edit.replyTo } : null) : replyTo,
     edit, reveal: edit?.reveal === "site" ? "site" : "prev", pos: edit ? "keep" : recorded ? "map" : (me ? "me" : "map"), vis: canPublic() ? "public" : "friends", access: "map", accessTouched: !!edit, cats: new Set() });
   if (!recorded && !edit) R.crossPos = null;
@@ -3163,7 +3278,7 @@ $("rec-save").onclick = async () => {
       lang: $("rec-lang").value || recLang, validFrom, validTo,
       lat: pos.lat, lng: pos.lng, kind: R.kind, audioUrl, imageUrl, text: text || null,
       duration: R.kind === "audio" ? Math.round(R.duration) : Math.round((text.match(/\S+/g) || []).length / WORDS_PER_90S * 90),
-      creator: user.uid, creatorName: profile?.name || user.displayName || "", creatorIcon: profile?.iconUrl || null,
+      creator: user.uid,
       // «Alle» fra en vanlig bruker: deles med venner til en admin har godkjent
       visibility: R.vis === "public" && !canPublic() ? "friends" : R.vis,
       allowed: R.vis === "friends" || (R.vis === "public" && !canPublic()) ? members.map(m => m.uid) : [],
@@ -3181,6 +3296,7 @@ $("rec-save").onclick = async () => {
     await fb.setDoc(fb.doc(fb.db, "sp_tracks", id), data);
     if (R.replyTo) await bump(R.replyTo.id, "r", { boost: Date.now() + REPLY_BOOST_DAYS * DAY });
     const added = normTrack(id, data);
+    added.creatorName = profile?.name || user.displayName || ""; added.creatorIcon = profile?.iconUrl || null;
     if (half) { added.seqNo = seqNo; setTracks([...tracks, added]); await renumberSeq(seqId); }
     else setTracks([...tracks, added]);
     // Vis det nye sporet litt over krysset, så det ikke skjules
@@ -3246,6 +3362,10 @@ async function saveEdit(title) {
       if (sv !== oldSeq) Object.assign(upd, { seqId: sv, seqName: same[0]?.seqName || "Sekvens", seqTimed: false, seqLimit: null });
     }
   }
+  // Spor som er delt med alle: endringer fra brukere som ikke publiserer direkte, går til ny godkjenning (versjon 12).
+  // Den godkjente utgaven vises til endringen er godkjent. Å gjøre sporet mindre synlig trenger ingen godkjenning.
+  const reReview = t.visibility === "public" && !canPublic() && upd.visibility === "public";
+  if (reReview && (newSeq !== oldSeq || (wantNo != null && wantNo !== t.seqNo))) { err.textContent = "Sekvensen kan ikke endres på et spor som er delt med alle. Kontakt en administrator."; return; }
   const btn = $("rec-save"); btn.disabled = true; btn.textContent = "Lagrer …";
   try {
     const f = $("rec-img").files[0];
@@ -3253,6 +3373,18 @@ async function saveEdit(title) {
       const r = fb.storageRef(fb.storage, `sp/${user.uid}/img/${t.id}-${Date.now().toString(36)}.jpg`);
       await fb.uploadBytes(r, await resizeImage(f, 1200), { contentType: "image/jpeg" });
       upd.imageUrl = await fb.getDownloadURL(r);
+    }
+    if (reReview) {
+      const pe = {};
+      Object.entries(upd).forEach(([k, v]) => { if (EDIT_FIELDS.includes(k) && JSON.stringify(v ?? null) !== JSON.stringify(t[k] ?? null)) pe[k] = v ?? null; });
+      if (!Object.keys(pe).length) { $("rec-bg").classList.remove("show"); toast("Ingen endringer å lagre."); btn.disabled = false; btn.textContent = "Lagre"; return; }
+      await fb.updateDoc(fb.doc(fb.db, "sp_tracks", t.id), { pendingEdit: pe, editAt: Date.now() });
+      t.pendingEdit = pe; t.editAt = Date.now();
+      $("rec-bg").classList.remove("show");
+      toast("Endringen er sendt til godkjenning. Til den er godkjent, hører andre den gamle utgaven.", 5500);
+      if (document.getElementById("pf-tracks")) renderMyTracks();
+      btn.disabled = false; btn.textContent = "Lagre";
+      return;
     }
     // Tidtakingen hører til sekvensen: flyttes sporet som bærer den, gis den videre til en annen post
     const oldMeta = oldSeq && seqMeta[oldSeq];
@@ -3307,6 +3439,7 @@ async function holdStart() {
   H.rec.onstop = holdDone;
   H.crossPos = map.getCenter();
   H.rec.start(250); H.t0 = Date.now(); H.warned = false;
+  stopForComposing();
   cross.classList.add("rec");
   H.tick = setInterval(() => {
     const s = (Date.now() - H.t0) / 1000, left = Math.max(0, maxSeconds() - s);
@@ -3544,13 +3677,15 @@ let helpPick = null;
 function openHelp({ pickFor = null } = {}) {
   helpPick = pickFor;
   const box = $("help");
-  const visible = USE_CASES.filter(u => !u.official || canOfficial() || isAdmin());
+  // Admin ser alle bruksområdene og kan slå dem av og på. Andre ser bare de som er på (versjon 12).
+  const visible = USE_CASES.filter(u => (!u.official || canOfficial() || isAdmin()) && (isAdmin() || !ucOff.has(u.id)));
   const ucHtml = u => {
     const ex = exampleFor(u), adm = isAdmin() && fb;
+    const tog = adm && !pickFor ? `<label class="uc-tog"><input type="checkbox" data-tog="${u.id}" ${ucOff.has(u.id) ? "" : "checked"}> Vises</label>` : "";
     const exLine = adm ? `<div class="ex">${ex ? `Eksempel: ${ex.chosen ? "" : "(forslag) "}«${esc(ex.t.title || "uten navn")}»` : "⚠ Mangler eksempel – spill inn et, eller velg et med 💡 i spilleren"}${tipsCfg[u.id] ? ` · <a href="#" data-rm="${u.id}">Fjern</a>` : ""}</div>` : "";
     const btns = pickFor ? `<button data-pick="${u.id}" class="primary">${tipsCfg[u.id] === pickFor.id ? "✓ Valgt" : "Velg"}</button>`
       : `${ex ? `<button data-ex="${u.id}">▶ Eksempel</button>` : ""}<button data-uc="${u.id}" class="primary">Prøv</button>`;
-    return `<div class="uc"><h3>${u.ico} ${esc(u.h)}</h3>${pickFor ? "" : `<p>${esc(u.txt)}</p>`}<div class="row"><span class="hint" style="flex:1">${esc(u.how)}</span>${btns}</div>${exLine}</div>`;
+    return `<div class="uc${ucOff.has(u.id) ? " off" : ""}">${tog}<h3>${u.ico} ${esc(u.h)}</h3>${pickFor ? "" : `<p>${esc(u.txt)}</p>`}<div class="row"><span class="hint" style="flex:1">${esc(u.how)}</span>${btns}</div>${exLine}</div>`;
   };
   box.innerHTML = `<div class="row"><h2 style="flex:1">${pickFor ? "💡 Eksempel for …" : "💡 Bruksområder"}</h2><button id="help-x">✕</button></div>
     <p class="hint">${pickFor ? `Velg hvilket bruksområde «${esc(pickFor.title || "sporet")}» skal være eksempel for. Eksempelet spilles av fra dagens tips og herfra.`
@@ -3560,6 +3695,7 @@ function openHelp({ pickFor = null } = {}) {
     <details class="uc"><summary><b>🌐 Språk jeg forstår</b></summary><div id="help-langs" style="margin-top:.4rem"></div></details>
     <label class="hint" style="display:flex; gap:.4rem; align-items:center; margin-top:.7rem"><input type="checkbox" id="help-tips" ${store.get("sp-tips-off", false) ? "" : "checked"}> Vis dagens tips når appen åpnes</label>
     <label class="hint" style="display:flex; gap:.4rem; align-items:center; margin-top:.3rem"><input type="checkbox" id="help-tipsauto" ${store.get("sp-tips-noauto", false) ? "" : "checked"}> Spill eksemplet i dagens tips av seg selv</label>`}
+    ${pickFor ? "" : `<div class="uc" style="margin-top:.7rem"><h3>✉ Tilbakemelding</h3><p>Noe som ikke virker, eller en idé? Send en e-post til SoundPin – vi leser alt.</p><div class="row"><span class="hint" style="flex:1">Åpner e-posten din med versjon og telefon ferdig utfylt</span><button id="help-feedback">Send tilbakemelding</button></div></div>`}
     <div class="footer">${pickFor ? "" : '<button id="help-intro">▶ Se introduksjonen</button>'}<button id="help-close">Lukk</button></div>
     <div class="hint" style="text-align:center; margin-top:.5rem">SoundPin versjon ${APP_VERSION}</div>`;
   const close = () => $("help-bg").classList.remove("show");
@@ -3569,7 +3705,9 @@ function openHelp({ pickFor = null } = {}) {
     langPicker($("help-langs"));
     $("help-tips").onchange = e => store.set("sp-tips-off", !e.target.checked);
     $("help-tipsauto").onchange = e => store.set("sp-tips-noauto", !e.target.checked);
+    $("help-feedback").onclick = sendFeedback;
   }
+  box.querySelectorAll("[data-tog]").forEach(c => c.onchange = () => setUseCaseOn(c.dataset.tog, c.checked, c));
   box.querySelectorAll("[data-uc]").forEach(b => b.onclick = () => {
     close();
     if (b.dataset.uc === "free") { if (canRecord()) { R.crossPos = map.getCenter(); openRecorder({}); setPos("map"); } return; }
@@ -3579,6 +3717,24 @@ function openHelp({ pickFor = null } = {}) {
   box.querySelectorAll("[data-pick]").forEach(b => b.onclick = async () => { await setExample(ucById(b.dataset.pick), pickFor); close(); });
   box.querySelectorAll("[data-rm]").forEach(a => a.onclick = async e => { e.preventDefault(); await setExample(ucById(a.dataset.rm), null); openHelp({ pickFor }); });
   $("help-bg").classList.add("show");
+}
+// Admin: slå et bruksområde av eller på. Avslåtte vises ikke i dagens tips eller under «?» for andre.
+async function setUseCaseOn(id, on, el) {
+  try {
+    await fb.setDoc(fb.doc(fb.db, "sp_config", "usecases"), { off: on ? fb.arrayRemove(id) : fb.arrayUnion(id) }, { merge: true });
+    on ? ucOff.delete(id) : ucOff.add(id);
+    el?.closest(".uc")?.classList.toggle("off", !on);
+    toast(`«${ucById(id)?.h || id}» er ${on ? "slått på" : "slått av"}.`, 2500);
+  } catch (e) { if (el) el.checked = !on; toast("Kunne ikke lagre: " + (e.code || e.message), 6000); }
+}
+// Tilbakemelding på e-post (versjon 12): åpner e-postprogrammet med versjon, modus og telefon ferdig utfylt.
+// Mottaker: første administrator i firebase-config.js.
+const FEEDBACK_TO = ADMIN_EMAILS[0];
+function sendFeedback() {
+  const info = [`SoundPin ${APP_VERSION}`, `Modus: ${uiMode()}`, isReal() ? `Bruker: ${profile?.name || user.uid}` : "Ikke innlogget",
+    `Skjerm: ${innerWidth}×${innerHeight}`, navigator.userAgent].join("\n");
+  const body = `Skriv tilbakemeldingen din her:\n\n\n\n---\n${info}`;
+  location.href = "mailto:" + FEEDBACK_TO + `?subject=${encodeURIComponent(`Tilbakemelding på SoundPin ${APP_VERSION}`)}&body=${encodeURIComponent(body)}`;
 }
 function tryUseCase(u) {
   if (!canRecord()) return;
@@ -3608,7 +3764,7 @@ $("help-btn").onclick = () => { hideTeaser(); openHelp(); };
 // Rundgang (samme tips kommer ikke igjen før man har sett de andre), vektet: hilsenen oftere, og noen passer bedre om kvelden.
 const TS = { shown: false, u: null };
 function pickTip() {
-  const all = USE_CASES.filter(u => !u.official || canOfficial());
+  const all = USE_CASES.filter(u => (!u.official || canOfficial()) && !ucOff.has(u.id));
   let seen = new Set(store.get("sp-tips-seen", []));
   let pool = all.filter(u => !seen.has(u.id));
   if (!pool.length) { seen = new Set(); pool = all; }

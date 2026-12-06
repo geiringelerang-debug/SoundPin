@@ -1,5 +1,5 @@
 rules_version = '2';
-// SoundPin – Firestore-regler (versjon 10)
+// SoundPin – Firestore-regler (versjon 12)
 // Limes inn i Firebase-konsollen: Build → Firestore Database → Rules → Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -48,6 +48,12 @@ service cloud.firestore {
     function okAccess(d) {
       return !('access' in d) || d.access in ['map', 'locked', 'hidden'];
     }
+    // Felt en endring som venter på godkjenning kan inneholde (samme liste som EDIT_FIELDS i index.html)
+    function editFields() {
+      return ['title', 'desc', 'lang', 'cats', 'tags', 'internal', 'validFrom', 'validTo', 'radius', 'access', 'hidden',
+              'reveal', 'lat', 'lng', 'text', 'duration', 'codeHash', 'codeReveal', 'imageUrl'];
+    }
+    function nowMs() { return request.time.toMillis(); }
 
     // ---- Gamle data fra iOS-appen ----
     match /pins/{id} {
@@ -88,9 +94,19 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ---- Brukerprofiler ----
+    // ---- Offentlig del av profilen: navn og bilde (versjon 12). Alt annet ligger i sp_users, som bare eieren og admin kan lese. ----
+    match /sp_public/{uid} {
+      allow read: if true;
+      allow write: if (realUser() && request.auth.uid == uid || isAdmin())
+        && request.resource.data.keys().hasOnly(['name', 'iconUrl', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && (request.resource.data.iconUrl == null || (request.resource.data.iconUrl is string && request.resource.data.iconUrl.size() <= 600));
+      allow delete: if isAdmin();
+    }
+
+    // ---- Brukerprofiler (private: invitasjonskode, følg, demp, språk, rolle) ----
     match /sp_users/{uid} {
-      allow read: if signedIn();
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
       allow create: if realUser() && request.auth.uid == uid && request.resource.data.role == 'user';
       allow update: if (realUser() && request.auth.uid == uid
                         && request.resource.data.role == resource.data.role)
@@ -108,6 +124,14 @@ service cloud.firestore {
       match /unlocks/{t} {
         allow read, write: if signedIn() && request.auth.uid == uid;
       }
+      // Kvittering for lyttescore: samme økt teller samme spor (og type) høyst én gang per 20 timer (versjon 12)
+      match /listens/{k} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at == request.time
+          && (resource == null || resource.data.at < request.time - duration.value(20, 'h'));
+      }
     }
 
     // ---- Lydspor ----
@@ -122,12 +146,17 @@ service cloud.firestore {
         && (request.resource.data.visibility != 'public' || canPublic())
         && (!('review' in request.resource.data) || request.resource.data.review in [null, 'pending'])
         && request.resource.data.label == 'local'
+        // Navn og bilde hentes fra sp_public, så de kan ikke settes på sporet (versjon 12)
+        && !('creatorName' in request.resource.data) && !('creatorIcon' in request.resource.data)
+        && !('pendingEdit' in request.resource.data)
         && okRadius(request.resource.data) && okAccess(request.resource.data) && okCats(request.resource.data);
       allow update: if (realUser() && resource.data.creator == request.auth.uid
                         && request.resource.data.creator == resource.data.creator
                         && request.resource.data.label == resource.data.label
                         && request.resource.data.get('review', null) == resource.data.get('review', null)
                         && request.resource.data.get('archived', false) == resource.data.get('archived', false)
+                        && request.resource.data.get('creatorName', null) == resource.data.get('creatorName', null)
+                        && request.resource.data.get('creatorIcon', null) == resource.data.get('creatorIcon', null)
                         && (request.resource.data.visibility != 'public' || canPublic())
                         && okRadius(request.resource.data) && okAccess(request.resource.data) && okCats(request.resource.data))
                     // Verifikatorer og admin: godkjenne, avvise, verifisere og trekke tilbake
@@ -136,6 +165,17 @@ service cloud.firestore {
                              .hasOnly(['label', 'visibility', 'review', 'reviewNote', 'reviewedBy', 'reviewedAt', 'loud'])
                         && request.resource.data.label in ['local', 'verified']
                         && request.resource.data.visibility in ['private', 'friends', 'public'])
+                    // Eieren: endring av et spor som er delt med alle, sendes til godkjenning (versjon 12)
+                    || (realUser() && resource.data.creator == request.auth.uid
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pendingEdit', 'editAt'])
+                        && request.resource.data.pendingEdit is map
+                        && request.resource.data.pendingEdit.keys().hasOnly(editFields()))
+                    // Verifikatorer og admin: godkjenne eller avvise en endring
+                    || (isVerifier()
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(editFields().concat(['pendingEdit', 'editAt', 'reviewNote', 'reviewedBy', 'reviewedAt']))
+                        && !('pendingEdit' in request.resource.data)
+                        && okRadius(request.resource.data) && okAccess(request.resource.data) && okCats(request.resource.data))
                     // Admin: arkivere (skjule) og gjenopprette rett fra kartet
                     || (isAdmin()
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived', 'reviewedBy', 'reviewedAt'])
@@ -144,16 +184,32 @@ service cloud.firestore {
     }
 
     // ---- Lyttescore ----
+    // Hver skriving kan bare øke hvert felt litt, og krever en ny kvittering i sp_users/<uid>/listens i samme transaksjon.
+    // Verdiene synker over tid i appen, så den nye verdien er alltid høyst den gamle pluss økningen (versjon 12).
+    function okInc(f, max) {
+      return request.resource.data.get(f, 0) is number && request.resource.data.get(f, 0) >= 0
+        && request.resource.data.get(f, 0) <= (resource == null ? 0 : resource.data.get(f, 0)) + max;
+    }
+    function receipt(id, k) {
+      return getAfter(/databases/$(database)/documents/sp_users/$(request.auth.uid)/listens/$(id + '_' + k)).data.at == request.time;
+    }
     match /sp_stats/{id} {
       allow read: if true;
       allow write: if signedIn()
-        && request.resource.data.keys().hasOnly(['s', 'c', 'r', 'u', 't', 'boost']);
+        && request.resource.data.keys().hasOnly(['s', 'c', 'r', 'u', 't', 'boost'])
+        && okInc('s', 2) && okInc('c', 2) && okInc('r', 1) && okInc('u', 1)
+        && request.resource.data.get('c', 0) <= request.resource.data.get('s', 0) + 3
+        && request.resource.data.t is number && request.resource.data.t > nowMs() - 3600000 && request.resource.data.t < nowMs() + 3600000
+        && (request.resource.data.get('boost', 0) == (resource == null ? 0 : resource.data.get('boost', 0))
+            || request.resource.data.get('boost', 0) <= nowMs() + 8 * 86400000)
+        && (receipt(id, 'l') || receipt(id, 'u') || receipt(id, 'r'));
     }
 
     // ---- Logg per avspilling (grunnlag for å forbedre lyttescoren). Bare admin kan lese. ----
     match /sp_events/{id} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['track', 'uid', 'reason', 'heard', 'dur', 'mode', 'site', 'speed', 'at'])
+        && request.resource.data.keys().hasOnly(['track', 'uid', 'reason', 'heard', 'dur', 'mode', 'site', 'speed', 'at', 'example'])
+        && request.resource.data.get('example', true) == true
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.track is string
         && request.resource.data.reason in ['completed', 'closed', 'switched', 'replaced', 'left', 'stalled', 'error', 'other']
@@ -161,21 +217,19 @@ service cloud.firestore {
       allow read, delete: if isAdmin();
     }
 
-    // ---- «Ikke riktig lenger»: hvem som har meldt et spor. Hver bruker kan legge til seg selv én gang. ----
+    // ---- Gamle meldinger om «Ikke riktig lenger» (før versjon 12). Brukes ikke lenger; bare admin kan se og slette dem. ----
     match /sp_flags/{id} {
+      allow read, delete: if isAdmin();
+    }
+
+    // ---- Spor skjult etter melding om krenkende innhold (versjon 12). Alle må kunne lese, så sporet skjules for alle. ----
+    // Bare den første meldingen lager dokumentet. Bare admin kan fjerne det (vise sporet igjen).
+    match /sp_hidden/{id} {
       allow read: if true;
-      allow create: if signedIn()
+      allow create: if realUser()
         && request.resource.data.keys().hasOnly(['by', 'at'])
-        && request.resource.data.by == [request.auth.uid];
-      allow update: if signedIn()
-        && request.resource.data.keys().hasOnly(['by', 'at'])
-        && request.resource.data.by.hasAll(resource.data.by)
-        && request.resource.data.by.size() == resource.data.by.size() + 1
-        && request.auth.uid in request.resource.data.by
-        && !(request.auth.uid in resource.data.by);
-      // Admin eller eieren av sporet kan nullstille når sporet er sjekket
-      allow delete: if isAdmin()
-        || (signedIn() && get(/databases/$(database)/documents/sp_tracks/$(id)).data.creator == request.auth.uid);
+        && request.resource.data.by == request.auth.uid;
+      allow delete: if isAdmin();
     }
 
     // ---- Innstillinger admin styrer (f.eks. skjulte merker) ----
@@ -190,15 +244,21 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['seq', 'ms', 'over', 'limit', 'at', 'uid', 'name'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.seq is string
-        && request.resource.data.ms is number && request.resource.data.ms > 0
-        && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+        && request.resource.data.seq is string && request.resource.data.seq.size() <= 40
+        && request.resource.data.ms is number && request.resource.data.ms > 0 && request.resource.data.ms < 86400000
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
       allow delete: if isAdmin();
     }
 
     // ---- Rapporter ----
+    // ---- Meldinger fra «⚑ Meld» (versjon 12). Krever ekte innlogging. Bare admin kan lese. ----
     match /sp_reports/{id} {
-      allow create: if signedIn();
+      allow create: if realUser()
+        && request.resource.data.keys().hasOnly(['track', 'legacy', 'reason', 'note', 'by', 'at'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.track is string && request.resource.data.track.size() <= 100
+        && request.resource.data.reason in ['outdated', 'misleading', 'offensive', 'other']
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500;
       allow read, delete: if isAdmin();
     }
   }
