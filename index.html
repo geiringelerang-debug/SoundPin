@@ -45,6 +45,18 @@
   button:disabled { opacity: .45; cursor: default; }
   #tags { display: flex; gap: .35rem; overflow-x: auto; margin-top: .5rem; padding-bottom: .15rem; scrollbar-width: none; }
   #tags::-webkit-scrollbar { display: none; }
+  #who { margin-top: .5rem; gap: 0; border-radius: 999px; background: #00000010; padding: 2px; flex-wrap: nowrap; }
+  #who button { font-size: .8rem; padding: .25rem .5rem; background: transparent; }
+  #who button.on { background: var(--accent); color: #fff; }
+  body.car #who { display: none !important; }
+  .pin:has(.own) { overflow: visible; }
+  .pin .pin-in { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; }
+  .pin .own { position: absolute; right: -7px; bottom: -7px; font-size: 11px; line-height: 1; background: #fff; border-radius: 50%; padding: 2px; box-shadow: 0 1px 3px #0006; }
+  #me-btn { position: relative; overflow: visible; }
+  #me-btn .cnt { position: absolute; top: -5px; right: -4px; min-width: 16px; padding: 0 4px; box-sizing: border-box; height: 16px; line-height: 16px; border-radius: 8px; background: #d00; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
+  .new-tag { background: #d00; color: #fff; border-radius: 6px; padding: 0 .3rem; font-size: .7rem; font-weight: 700; margin-right: .3rem; }
+  #rec-to-list { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
+  .share-btns { display: grid; gap: .5rem; margin-top: .8rem; } .share-btns button { padding: .7rem; }
   #tags button { font-size: .8rem; padding: .3rem .7rem; }
   #status { font-size: .78rem; color: var(--muted); margin-top: .3rem; }
   #rec-filter { font: inherit; font-size: .8rem; border: 0; border-radius: 999px; padding: .3rem .6rem; background: #eee; max-width: 55vw; margin-top: .4rem; }
@@ -382,6 +394,7 @@
     <button id="help-btn" title="Introduksjon og bruksområder">?</button>
     <button id="me-btn" title="Profil og innlogging">👤</button>
   </div>
+  <div id="who" class="seg" title="Hvilke spor som vises" style="display:none"><button data-w="mine">🙂 Mine</button><button data-w="friends">👥 Venner</button><button data-w="all">🌍 Alle</button></div>
   <div id="tags"></div>
   <div id="cloud" title="Mest brukte merker i kartutsnittet. Trykk for å filtrere."></div>
   <div class="filters">
@@ -401,7 +414,6 @@
     <p id="p-desc"></p>
     <div class="meta" id="p-meta"></div>
     <audio id="audio" controls preload="none"></audio>
-    <div class="tts" id="p-tts" style="display:none"><button id="tts-btn">▶</button><span>Leses opp med telefonens stemme</span></div>
     <div class="code" id="p-code" style="display:none"></div>
     <div class="actions" id="p-actions"></div>
     <div class="replies" id="p-replies" style="display:none"></div>
@@ -470,15 +482,14 @@
       <div class="time" id="rec-time">0:00</div>
     </div>
     <div class="hint" id="rec-limit"></div>
+    <div class="hint">Vil du ikke bruke din egen stemme? La noen andre lese inn – et barnebarn, en nabo eller noen fra historielaget.</div>
     <audio id="rec-preview" controls style="width:100%; display:none; margin-top:.5rem"></audio>
   </div>
 
-  <div id="rec-text" style="display:none">
-    <textarea id="rec-textarea" placeholder="Skriv eller lim inn teksten som skal leses opp."></textarea>
-    <div class="hint"><span id="rec-words">0 ord</span> · <a href="#" id="rec-speak">Hør prøve</a></div>
-    <label style="display:flex; gap:.4rem; align-items:flex-start; color:var(--ink)"><input type="checkbox" id="rec-rights"> Jeg har skrevet teksten selv eller har rett til å bruke den.</label>
+  <div id="rec-text" class="uc" style="display:none">
+    <div class="hint" style="margin:0 0 .3rem">Tekstspor leses ikke lenger opp av telefonen, så dette sporet spilles ikke. Les inn teksten med ekte stemme – din egen, eller noen du kjenner – og lagre.</div>
+    <div id="rec-script" style="white-space:pre-wrap; font-size:.95rem"></div>
   </div>
-  <div class="hint"><a href="#" id="rec-switch">Vil du heller skrive en tekst som leses opp?</a></div>
 
   <label>Bilde som vises når sporet spilles</label>
   <label class="imgpick" for="rec-img">
@@ -492,10 +503,11 @@
 
   <label>Hvem kan høre det?</label>
   <div class="seg" id="rec-vis">
-    <button data-v="private">Bare meg</button>
-    <button data-v="friends" class="on">Venner</button>
-    <button data-v="public">Alle</button>
+    <button data-v="private" class="on">🔒 Bare meg</button>
+    <button data-v="friends">👥 Venner</button>
+    <button data-v="public">🌍 Alle</button>
   </div>
+  <div id="rec-to-box" style="display:none"></div>
   <div class="hint" id="rec-vis-hint"></div>
 
   <div id="rec-cat-box">
@@ -584,7 +596,7 @@
     <label id="rec-code-clear-box" style="display:none; gap:.4rem; align-items:center; color:var(--ink)"><input type="checkbox" id="rec-code-clear"> Fjern spørsmålet (ingen kodeord)</label>
     <div class="hint">Still spørsmålet i opptaket. Lytteren må skrive riktig svar før svaret under vises og neste skjulte spor i sekvensen dukker opp. Store og små bokstaver teller ikke.</div>
     <div id="rec-reveal-box" style="display:none">
-      <label for="rec-reveal">Dette vises og leses opp når svaret er riktig</label>
+      <label for="rec-reveal">Dette vises når svaret er riktig</label>
       <input type="text" id="rec-reveal" maxlength="300" placeholder="F.eks. «Riktig! Neste post er ved den gamle kaia.»">
     </div>
     </div>
@@ -596,6 +608,9 @@
     <button id="rec-save" class="primary">Lagre</button>
   </div>
 </div></div>
+
+<!-- Hvem kan høre sporet -->
+<div class="sheet-bg" id="share-bg"><div class="sheet" id="share"></div></div>
 
 <!-- Admin: rydding i arkivet -->
 <div class="sheet-bg" id="ar-bg"><div class="sheet admin-sheet" id="ar"></div></div>
@@ -638,7 +653,6 @@ const CAR_MAX_SECONDS = 95;         // i bilmodus spilles bare korte spor
 const STOPPED_SPEED = 1.4;          // m/s (≈5 km/t) – under dette regnes bilen som stillestående
 const MAX_SECONDS_USER = 90;        // vanlige brukere
 const MAX_SECONDS_AUTH = 300;       // autoriserte brukere og organisasjoner
-const WORDS_PER_90S = 225;
 const HALF_LIFE_DAYS = 30;          // lyttinger mister halve vekten etter 30 dager
 const NEW_BOOST_DAYS = 14;          // nye spor får ekstra synlighet i 14 dager
 const LISTEN_GAP_H = 20;           // samme økt teller samme spor igjen først etter 20 timer (versjon 12)
@@ -665,7 +679,6 @@ const catName = id => CATS[id] ? CATS[id][UI_LANG] || CATS[id].no : id;
 const catLabel = id => CATS[id] ? `${CATS[id].ico} ${catName(id)}` : id;
 // ---- Språk (ISO 639-1). «none» = ingen tale (musikk, lyder) og vises for alle. ----
 const LANGS = { no: "Norsk", sv: "Svensk", da: "Dansk", en: "Engelsk", de: "Tysk", fr: "Fransk", es: "Spansk", it: "Italiensk", nl: "Nederlandsk", pl: "Polsk", fi: "Finsk", th: "Thai", none: "Ingen tale" };
-const TTS_LANG = { no: "nb-NO", sv: "sv-SE", da: "da-DK", en: "en-GB", de: "de-DE", fr: "fr-FR", es: "es-ES", it: "it-IT", nl: "nl-NL", pl: "pl-PL", fi: "fi-FI", th: "th-TH" };
 const SCANDI = ["no", "sv", "da"];
 // ---- Oversettelse av taggene fra den gamle appen (og v7) til kategori, merke og interne merker ----
 const INTERNAL_TAGS = ["test", "db", "lifelog", "personal messsage", "test inage", "test i age", "crop test", "test picture", "teat", "aaa", "bla", "image", "images", "photo", "pic", "crop", "selection", "selected"];
@@ -705,7 +718,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "12.1";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "13.0";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -725,7 +738,9 @@ let unlocks = store.get("sp-unlocks", {});   // spor-id → tidspunkt for opplå
 store.get("sp-revealed", []).forEach(id => unlocks[id] ||= Date.now()); store.set("sp-unlocks", unlocks); localStorage.removeItem("sp-revealed");
 // Aktiv sekvens: bare postene i sekvensen vises. test = «Test som deltaker» (egne spor og admin-tilgang teller ikke,
 // og fremdriften holdes for seg selv, så den kan nullstilles uten å røre ekte opplåsinger og svar)
-let activeSeq = store.get("sp-active-seq", null);   // { id, test, start }
+let activeSeq = store.get("sp-active-seq", null);   // { id, test, start, last } – last: sist det skjedde noe i sekvensen
+let paused = store.get("sp-paused-seq", {});         // sekvens-id → tidspunkt den ble satt på pause (fremdriften ligger i heard/solved/unlocks)
+let skipped = new Set(store.get("sp-skipped", []));  // sekvensposter og spørsmål lukket med ✕: spilles ikke av seg selv igjen
 let T = { unlocks: new Set(store.get("sp-test-unlocks", [])), solved: new Set(store.get("sp-test-solved", [])), heard: new Set(store.get("sp-test-heard", [])) };
 function saveTest() { store.set("sp-test-unlocks", [...T.unlocks]); store.set("sp-test-solved", [...T.solved]); store.set("sp-test-heard", [...T.heard]); }
 let radiusScale = store.get("sp-radius-scale", "normal");
@@ -742,6 +757,7 @@ const browserLang = ((navigator.language || "no").slice(0, 2).toLowerCase().repl
 let langs = new Set(store.get("sp-langs", [...new Set(["no", LANGS[browserLang] ? browserLang : "en"])]));
 let recLang = store.get("sp-rec-lang", LANGS[browserLang] && browserLang !== "none" ? browserLang : "no");
 let langFilter = null;              // ett bestemt språk valgt i kartet (null = alle språk jeg forstår)
+let who = store.get("sp-who", "all");  // hvilke spor kartet viser: mine | friends | all (versjon 13)
 let activeMerke = null;             // merke valgt i ordskyen
 let mode = "sofa";                  // modus: sofa | move (forflytning) | activity
 let hiddenRep = {};                 // spor-id → { at } for spor som er skjult etter melding om krenkende innhold (sp_hidden, versjon 12)
@@ -848,13 +864,13 @@ const scoredThisSession = new Set(); // hvert spor teller i scoren høyst én ga
 const playMode = t => (activeSeq || t.codeHash?.length || t.seqId) ? "activity" : walking ? "move" : "sofa";
 const atSite = t => !!(walking && me && dist(me, t) <= Math.max(reach(t), trackRadius(t) + Math.min(accuracy || 0, MAX_ACCURACY_BONUS)) * 1.5);
 function beginPlay(t) {
-  if (t.id === "_preview" || (playSess && playSess.t === t)) return;
+  if (playSess && playSess.t === t) return;
   playSess = { t, t0: Date.now(), site: atSite(t), mode: playMode(t), speed: Math.round(speed * 3.6), example: exampleAuto === t.id };
   exampleAuto = null;
 }
 function heardSeconds() {
   if (!playSess) return 0;
-  if (playSess.t.kind !== "text" && audio.getAttribute("src")) return Math.round(audio.currentTime || 0);
+  if (audio.getAttribute("src")) return Math.round(audio.currentTime || 0);
   return Math.round((Date.now() - playSess.t0) / 1000);
 }
 // reason: completed | closed | switched (bevisst) · replaced | left | stalled | error | other (teknisk)
@@ -878,7 +894,7 @@ function endPlay(reason) {
 }
 // ================= Utvalg og relevans =================
 const isHiddenByDefault = t => !!t.internal?.length || t.tags.some(x => HIDDEN_TAGS.includes(x));
-const playable = t => (t.audioUrl || (t.kind === "text" && t.text)) && t.lat != null && !t.replyTo && !t.archived;
+const playable = t => t.audioUrl && t.kind !== "text" && t.lat != null && !t.replyTo && !t.archived;
 const clampRadius = r => Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, Math.round(r || DEFAULT_RADIUS)));
 const trackRadius = t => clampRadius(t.radius);
 const accessOf = t => t.access || (t.hidden ? "hidden" : "map");
@@ -1006,14 +1022,21 @@ const inForce = t => !notYet(t) && !expired(t);
 // Eieren og admin ser det fortsatt. Andre grunner skjuler ingenting; de går til admin.
 const reportHidden = t => !!hiddenRep[t.id];
 const flagHidden = t => reportHidden(t) && !isOwn(t) && !isAdmin();
+const isFromFriend = t => !!(user && t.creator && !isOwn(t) && (t.visibility === "friends" || profile?.following?.includes(t.creator) || members.some(m => m.uid === t.creator)));
+const whoNow = () => isReal() ? who : "all";      // uten innlogging finnes verken egne spor eller venner
+function renderWho() { $("who").style.display = isReal() ? "" : "none"; seg("who", "w", whoNow()); }
+const whoNote = () => whoNow() === "mine" ? "Viser bare dine egne spor. De spilles ikke av seg selv – velg Alle øverst i kartet for å høre andres." : whoNow() === "friends" ? "Viser og spiller bare spor fra venner. Velg Alle øverst i kartet for å høre alle." : "";
+$("who").onclick = e => { const b = e.target.closest("[data-w]"); if (!b) return; who = b.dataset.w; store.set("sp-who", who); renderWho(); render(); renderCloud(); if (walking && whoNote()) toast(whoNote(), 5000); };
+const available = t => playable(t) && !isMuted(t) && inForce(t) && !flagHidden(t) && langOk(t);
 function baseList({ noMerke = false } = {}) {
-  let list = tracks.filter(playable).filter(t => !isMuted(t) && inForce(t) && !flagHidden(t) && langOk(t));
+  let list = tracks.filter(available);
   // Aktiv sekvens: bare postene i sekvensen, uansett kategori- og innspillerfilter
   if (activeSeq && seqMeta[activeSeq.id]) return list.filter(t => t.seqId === activeSeq.id);
   if (mode === "activity") list = list.filter(isActivity);
   if (recFilter) { const g = recorders()[recFilter]; list = list.filter(t => g && g.keys.has(recKey(t))); }
-  if (activeTag === "__mine") list = list.filter(isOwn);
-  else if (activeTag === "__unlocked") list = list.filter(t => unlocks[t.id] && !isOwn(t));
+  if (whoNow() === "mine") list = list.filter(isOwn);
+  else if (whoNow() === "friends") list = list.filter(isFromFriend);
+  if (activeTag === "__unlocked") list = list.filter(t => unlocks[t.id] && !isOwn(t));
   else if (activeTag) list = list.filter(t => (t.cats || []).includes(activeTag));
   if (activeMerke && !noMerke) list = list.filter(t => t.tags.includes(activeMerke));
   if (!activeTag && !activeMerke) list = list.filter(t => !isHiddenByDefault(t));
@@ -1042,6 +1065,7 @@ function visibleTracks() {
 }
 
 // ================= Kart =================
+const VIS_MARK = { private: "🔒", friends: "👥", public: "🌍" };
 // Utseendet på en markør som tekst. Brukes også som nøkkel, så kartet bare tegnes på nytt når noe faktisk endrer seg.
 function pinHtml(t) {
   const q = quality(t);
@@ -1051,8 +1075,10 @@ function pinHtml(t) {
   const done = t.seqId && postDone(t);
   const cls = ["pin", t.label === "verified" ? "verified" : t.label === "ai" ? "ai" : "", done ? "done" : isHeard(t) ? "heard" : "", accessOf(t) === "hidden" ? "secret" : "", locked ? "locked" : "", isFollowed(t) ? "followed" : ""].join(" ");
   const inSeq = activeSeq && t.seqId === activeSeq.id;
-  const inner = inSeq ? `<span class="no">${done ? "✓" : (locked ? "🔒" : "") + t.seqNo}</span>` : locked ? "🔒" : t.creatorIcon ? `<img src="${esc(t.creatorIcon)}" alt="">` : (t.kind === "text" ? "✍" : accessOf(t) === "hidden" ? "🗝" : "🔊");
-  return `<div class="${cls}" style="--s:${size}px; --o:${(0.55 + 0.45 * q).toFixed(2)}">${inner}</div>`;
+  const inner = inSeq ? `<span class="no">${done ? "✓" : (locked ? "🔒" : "") + t.seqNo}</span>` : locked ? "🔒" : t.creatorIcon ? `<img src="${esc(t.creatorIcon)}" alt="">` : (accessOf(t) === "hidden" ? "🗝" : "🔊");
+  // Egne spor: hvem som kan høre dem (versjon 13)
+  const own = isOwn(t) && !t.legacy && !inSeq ? `<span class="own">${VIS_MARK[t.visibility] || ""}</span>` : "";
+  return `<div class="${cls}" style="--s:${size}px; --o:${(0.55 + 0.45 * q).toFixed(2)}">${own ? `<span class="pin-in">${inner}</span>${own}` : inner}</div>`;
 }
 function markerFor(t, html = pinHtml(t)) {
   const icon = L.divIcon({ className: "", html, iconSize: [0, 0] });
@@ -1099,7 +1125,6 @@ function renderTags() {
     box.appendChild(b);
   };
   mk("Alle", null);
-  if (user && tracks.some(isOwn)) mk("⭐ Mine spor", "__mine");
   if (tracks.some(t => unlocks[t.id] && !isOwn(t))) mk("🔓 Opplåst", "__unlocked");
   CAT_IDS.filter(c => counts[c]).forEach(c => mk(catLabel(c), c, `${counts[c]} spor`));
 }
@@ -1127,11 +1152,8 @@ map.on("moveend", () => renderCloud());
 
 // ================= Avspilling =================
 const LABELS = { local: "Fortalt av lokale", verified: "Verifisert", ai: "AI-generert" };
-let speaking = false;
 function stopAll() {
   audio.pause();
-  if (window.speechSynthesis) speechSynthesis.cancel();
-  speaking = false;
 }
 function onStarted(t) { beginPlay(t); }
 // Spilleren blir stående etter avspilling, så man rekker å lese, svare eller spille av igjen.
@@ -1141,9 +1163,10 @@ let lingerUntil = 0, closeTimer = null;
 function lingerThenClose(t, ms) {
   clearTimeout(closeTimer);
   lingerUntil = Date.now() + ms;
-  closeTimer = setTimeout(() => { if (current === t && !((!audio.paused && !audio.ended) || speaking)) { closePlayer(); if (walking) checkNearby(); } }, ms);
+  closeTimer = setTimeout(() => { if (current === t && !(!audio.paused && !audio.ended)) { closePlayer(); if (walking) checkNearby(); } }, ms);
 }
 function onCompleted(t) {
+  touchSeq(t);
   if (inTest(t)) { T.heard.add(t.id); saveTest(); }
   else { heard.add(t.id); store.set("sp-heard", [...heard]); }
   if (playSess?.t === t) endPlay("completed");
@@ -1151,9 +1174,10 @@ function onCompleted(t) {
     if (needsAnswer(t)) { if (carMode) lingerThenClose(t, CAR_ANSWER_MS); else { clearTimeout(closeTimer); lingerUntil = Infinity; } }
     else lingerThenClose(t, LINGER_MS);
   }
-  render(); renderRun();
+  render(); renderRun(); updateMeButton();
   if (activeSeq && t.seqId === activeSeq.id) checkSeqDone();
 }
+const carIdle = () => activeSeq || whoNow() === "all" ? "Følg med der du ferdes – spor spilles av automatisk" : whoNow() === "mine" ? "Kartet viser bare dine egne spor, så ingenting spilles av seg selv" : "Spiller bare spor fra venner";
 // Lukker spilleren og setter bilskjermen tilbake til start
 function closePlayer(reason = "other") {
   if (playSess) endPlay(typeof reason === "string" ? reason : "other");
@@ -1161,7 +1185,7 @@ function closePlayer(reason = "other") {
   stopAll();
   $("player").classList.remove("show"); document.body.classList.remove("has-player");
   current = null;
-  $("car-now").textContent = "Følg med der du ferdes – spor spilles av automatisk";
+  $("car-now").textContent = carIdle();
   $("car-desc").textContent = "";
   const img = $("car-img"); img.removeAttribute("src"); img.classList.remove("has");
   $("car-code").classList.remove("has");
@@ -1217,20 +1241,6 @@ async function measureLoudness(buf) {
   const v = g.reduce((a, b) => a + b, 0) / g.length;
   return Math.round((db(v) - 0.7) * 10) / 10;
 }
-function speak(t) {
-  if (!window.speechSynthesis) { toast("Nettleseren kan ikke lese opp tekst."); return; }
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t.text);
-  // Tekstspor leses opp med en stemme for sporets språk
-  const tl = TTS_LANG[t.lang || (t.id === "_preview" ? recLang : "no")] || "nb-NO";
-  u.lang = tl;
-  const pre = tl.slice(0, 2) === "nb" ? /^(nb|no|nn)/i : new RegExp("^" + tl.slice(0, 2), "i");
-  const v = speechSynthesis.getVoices().find(v => pre.test(v.lang));
-  if (v) u.voice = v;
-  u.onstart = () => { speaking = true; $("tts-btn").textContent = "⏸"; if (t.id !== "_preview") onStarted(t); };
-  u.onend = () => { const done = speaking; speaking = false; $("tts-btn").textContent = "▶"; if (done && current === t) onCompleted(t); };
-  speechSynthesis.speak(u);
-}
 // auto: spilt av gå-/bilmodus. Et nytt spor valgt av brukeren mens et annet spilles, er et bevisst avbrudd.
 function play(t, { auto = false } = {}) {
   if (playSess && playSess.t !== t) endPlay(auto ? "replaced" : "switched");
@@ -1255,26 +1265,29 @@ function play(t, { auto = false } = {}) {
   if (isLocked(t) && !inTest(t) && unlocks[t.id]) bits.push(`🔓 Låst opp ${new Date(unlocks[t.id]).toLocaleDateString("nb-NO")}`);
   if (inTest(t)) bits.push("🧪 Test som deltaker");
   bits.push(`Lyttescore ${Math.round(quality(t) * 100)} %`);
-  const vis = t.visibility === "private" ? '<span class="badge grey">Bare meg</span>' : t.visibility === "friends" ? '<span class="badge grey">Venner</span>' : "";
-  $("p-meta").innerHTML = `<span class="badge ${lbl}">${LABELS[lbl]}</span>${t.kind === "text" ? '<span class="badge grey">Syntetisk stemme</span>' : ""}${accessOf(t) === "hidden" ? '<span class="badge grey">Skjult spor</span>' : accessOf(t) === "locked" ? '<span class="badge grey">Må være der</span>' : ""}${vis}<br>${bits.join("  ·  ")}`;
+  const vis = t.legacy ? "" : isOwn(t) ? `<span class="badge grey">${esc(visText(t))}</span>` : sharedWithMe(t) ? '<span class="badge grey">👥 Delt med deg</span>' : t.visibility === "friends" ? '<span class="badge grey">👥 Fra en venn</span>' : "";
+  $("p-meta").innerHTML = `<span class="badge ${lbl}">${LABELS[lbl]}</span>${accessOf(t) === "hidden" ? '<span class="badge grey">Skjult spor</span>' : accessOf(t) === "locked" ? '<span class="badge grey">Må være der</span>' : ""}${vis}<br>${bits.join("  ·  ")}`;
   const img = $("p-img");
   if (t.imageUrl) { img.src = t.imageUrl; img.style.display = "block"; } else { img.removeAttribute("src"); img.style.display = "none"; }
   $("player").classList.add("show"); document.body.classList.add("has-player");
-  if (t.kind === "text") {
-    audio.style.display = "none"; audio.removeAttribute("src");
-    $("p-tts").style.display = "flex";
-    speak(t);
-  } else {
-    $("p-tts").style.display = "none"; audio.style.display = "block";
-    if (corsOk) audio.crossOrigin = "anonymous";
-    applyGain(t);
-    audio.src = t.audioUrl;
-    lastProgress = Date.now();
-    audio.play().catch(() => {});
-  }
+  audio.style.display = "block";
+  if (corsOk) audio.crossOrigin = "anonymous";
+  applyGain(t);
+  audio.src = t.audioUrl;
+  lastProgress = Date.now();
+  audio.play().catch(() => {});
   renderActions(t); renderReplies(t); renderCode(t);
   setCarNow(t);
   if (!walking) map.panTo([t.lat, t.lng]);
+}
+// Hvem som kan høre et eget spor, med ord
+const ONLY_ME = "Bare du kan se og høre dette";
+function visText(t) {
+  if (t.visibility === "private") return "🔒 " + ONLY_ME;
+  if (t.review === "pending") return "👥 Venner – venter på godkjenning for alle";
+  if (t.visibility === "public") return "🌍 Alle";
+  if (t.to?.length) return "👥 " + t.to.map(u => members.find(m => m.uid === u)?.name || "en tidligere venn").join(", ");
+  return `👥 Venner (${members.length})`;
 }
 // Publiseringsdato: «for 2 dager siden» for nye spor, ellers datoen
 const fmtDate = ms => new Date(ms).toLocaleDateString("nb-NO", { day: "numeric", month: "numeric", year: "numeric" });
@@ -1304,7 +1317,7 @@ function showLocked(t) {
   $("p-meta").innerHTML = `<span class="badge grey">🔒 Må være der</span><br>Dra hit for å låse opp sporet (innen ${trackRadius(t)} m).${d} Når det er låst opp, kan du høre det igjen hvor som helst og legge igjen et svar.`;
   const img = $("p-img");
   if (t.imageUrl) { img.src = t.imageUrl; img.style.display = "block"; } else { img.removeAttribute("src"); img.style.display = "none"; }
-  audio.style.display = "none"; audio.removeAttribute("src"); $("p-tts").style.display = "none";
+  audio.style.display = "none"; audio.removeAttribute("src");
   $("p-replies").style.display = "none"; $("p-code").style.display = "none";
   const box = $("p-actions"); box.innerHTML = "";
   const b = document.createElement("button"); b.textContent = "🧭 Vis i kartet"; b.onclick = () => map.setView([t.lat, t.lng], 17); box.appendChild(b);
@@ -1325,21 +1338,24 @@ function showLocked(t) {
 function seqButtons(t, add) {
   if (!t.seqId || !seqMeta[t.seqId]) return;
   const m = seqMeta[t.seqId];
-  if (activeSeq?.id !== t.seqId) add(`🚩 Start «${m.name}»`, () => startSeq(t.seqId, false), "primary");
+  if (activeSeq?.id !== t.seqId) {
+    if (hasProgress(m) && !seqDone(m)) add(`▶ Fortsett «${m.name}»`, () => startSeq(t.seqId, false), "primary");
+    else if (!hasProgress(m)) add(`🚩 Start «${m.name}»`, () => startSeq(t.seqId, false), "primary");
+  }
+  if (hasProgress(m) && !activeSeq?.test) add("⟲ Start på nytt", () => restartSeq(t.seqId));
   const mineSeq = m.list.some(isOwn);
   if ((mineSeq || isAdmin()) && !activeSeq?.test) add("🧪 Test som deltaker", () => startSeq(t.seqId, true));
 }
-$("tts-btn").onclick = () => {
-  if (!current) return;
-  if (speaking) { speechSynthesis.cancel(); speaking = false; $("tts-btn").textContent = "▶"; }
-  else speak(current);
-};
 audio.addEventListener("play", () => current && onStarted(current));
 audio.addEventListener("ended", () => current && onCompleted(current));
 audio.addEventListener("timeupdate", () => { lastProgress = Date.now(); });
 // Lyden kunne ikke lastes: slipp sporet uten å telle det som hørt
-audio.addEventListener("error", () => { if (current && current.kind !== "text" && audio.getAttribute("src")) { if (walking) closePlayer("error"); else endPlay("error"); } });
-$("close").onclick = () => closePlayer("closed");
+audio.addEventListener("error", () => { if (current && audio.getAttribute("src")) { if (walking) closePlayer("error"); else endPlay("error"); } });
+$("close").onclick = () => {
+  const t = current;
+  if (t && keepInMap(t) && isUnlocked(t) && !inTest(t)) { skipped.add(t.id); store.set("sp-skipped", [...skipped]); }
+  closePlayer("closed");
+};
 
 function renderActions(t) {
   const box = $("p-actions"); box.innerHTML = "";
@@ -1352,8 +1368,10 @@ function renderActions(t) {
     add("🔕 Demp", () => toggleMute(t));
   }
   if (isTimed(t)) add("🏁 Resultater", () => openResults(t.seqId));
-  add("📣 Utfordre", () => challenge(t));
-  add("🔗 Del", () => shareLink(t, t.title || "SoundPin"));
+  if (t.visibility !== "private") {   // en lenke til et privat spor virker ikke for andre
+    add("📣 Utfordre", () => challenge(t));
+    add("🔗 Del lenke", () => shareLink(t, t.title || "SoundPin"));
+  }
   if (!isOwn(t)) add("⚑ Meld", () => openReport(t));
   if (fb && user && !t.legacy && isVerifier()) {
     add(t.label === "verified" ? "Fjern verifisering" : "✓ Verifiser", () => setLabel(t, t.label === "verified" ? "local" : "verified"));
@@ -1369,14 +1387,14 @@ function renderActions(t) {
     const n = USE_CASES.filter(u => tipsCfg[u.id] === t.id).length;
     add(n ? `💡 Eksempel (${n})` : "💡 Bruk som eksempel", () => openHelp({ pickFor: t }));
   }
+  if (fb && isReal() && !t.legacy && isOwn(t) && !t.replyTo && t.visibility !== "public") add("👥 Del med …", () => openShare(t));
   if (fb && user && !t.legacy && isOwn(t)) add("✏️ Rediger", () => openRecorder({ edit: t }));
   if (fb && user && !t.legacy && isOwn(t)) add("🗑 Slett", () => removeTrack(t));
 }
 // Spill av samme spor fra starten, uten å lukke spilleren
 function replay(t) {
   clearTimeout(closeTimer); lingerUntil = needsAnswer(t) ? Infinity : 0;
-  if (t.kind === "text") speak(t);
-  else { audio.currentTime = 0; audio.play().catch(() => {}); }
+  audio.currentTime = 0; audio.play().catch(() => {});
 }
 // ================= Kodeord =================
 // Svaret lagres som SHA-256 av normalisert tekst, så det ikke kan leses rett ut av dataene. Flere riktige svar skilles med «/».
@@ -1389,13 +1407,14 @@ async function checkCode(t, answer) {
   if (!ok) { if (navigator.vibrate) navigator.vibrate(120); return false; }
   if (inTest(t)) { T.solved.add(t.id); saveTest(); }
   else { solved.add(t.id); store.set("sp-solved", [...solved]); }
+  touchSeq(t);
   if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
   const next = t.seqId && tracks.find(x => x.seqId === t.seqId && x.seqNo === t.seqNo + 1);
   const nextTxt = !next ? "" : accessOf(next) === "hidden" && !isUnlocked(next)
     ? (next.reveal === "site" ? " Finn neste post – den dukker opp når du er der." : " Neste post har dukket opp i kartet.")
     : ` Neste: post ${next.seqNo}.`;
   toast(`✅ Riktig!${nextTxt}`, 4500);
-  if (t.codeReveal && !(audio && !audio.paused && !audio.ended)) speak({ id: "_preview", text: t.codeReveal });
+  if (carMode && t.codeReveal) $("car-desc").textContent = t.codeReveal;   // vises når bilen står stille (svarteksten leses ikke lenger opp, versjon 13)
   // Etter riktig svar blir svaret stående i 30 sekunder, så man rekker å lese det
   if (walking && current === t) lingerThenClose(t, LINGER_MS);
   render(); renderRun();
@@ -1479,7 +1498,9 @@ const rearmAt = t => reach(t) + Math.max(30, trackRadius(t) * 0.5);   // hystere
 
 function shouldTrigger(t, d) {
   if (isOwn(t) && !t.legacy && !inTest(t)) return false;                          // egne nye spor spilles ikke automatisk (unntatt i test)
-  if (activeSeq && t.seqId === activeSeq.id && isHeard(t)) return false;          // poster i aktiv sekvens spilles automatisk bare én gang
+  // Sekvensposter og spørsmål spilles av seg selv bare én gang, også når sekvensen ikke er i gang (versjon 13). De kan fortsatt trykkes på.
+  if (keepInMap(t) && (isHeard(t) || (!inTest(t) && skipped.has(t.id)))) return false;
+  if (onPause(t)) return false;
   if (armed.get(t.id) === false) return false;                                     // nettopp spilt – venter til du har vært utenfor
   if (!isUnlocked(t)) return false;
   if (d > reach(t)) return false;
@@ -1504,27 +1525,28 @@ const composing = () => !!H.rec || $("rec-bg").classList.contains("show") || doc
 function stopForComposing() { if (current) closePlayer("other"); }   // teknisk avbrudd: trekker ikke ned lyttescoren
 function checkNearby() {
   if (!walking || !me) return;
+  idlePause();
   checkRun();
   // Hysterese: spor som er spilt kan utløses igjen først når du har vært et stykke utenfor
   for (const [id, v] of armed) { const t = byId.get(id); if (v === false && (!t || dist(me, t) > rearmAt(t))) armed.delete(id); }
   if (composing()) { if (carMode) $("car-next").textContent = ""; return; }
   // Stedslåste og skjulte spor låses opp når du er innenfor radiusen
   const opened = [];
-  baseList().forEach(t => { if (!isUnlocked(t) && segDist(prevMe, me, t) <= lockReach(t)) { unlock(t); opened.push(t); } });
+  [...baseList(), ...otherStarts()].forEach(t => { if (!isUnlocked(t) && !onPause(t) && segDist(prevMe, me, t) <= lockReach(t)) { unlock(t); touchSeq(t); opened.push(t); } });
   if (opened.length) {
     toast(opened.length === 1 ? `🔓 Du låste opp «${opened[0].title || "et spor"}»!` : `🔓 Du låste opp ${opened.length} spor!`, 4000);
     if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
     // Første post i en sekvens låst opp på stedet: sekvensen starter av seg selv
     const first = opened.find(t => t.seqId && t.seqNo === 1 && seqMeta[t.seqId]?.list.length > 1);
-    if (first && !activeSeq) startSeq(first.seqId, false, { quiet: true });
+    if (first && first.seqId !== activeSeq?.id) startSeq(first.seqId, false, { quiet: true });   // en annen sekvens settes på pause
     renderTags(); render(); renderRun();
   }
-  const stalled = current && !speaking && !audio.paused && !audio.ended && Date.now() - lastProgress > STALL_MS;
+  const stalled = current && !audio.paused && !audio.ended && Date.now() - lastProgress > STALL_MS;
   if (stalled) { console.warn("Sporet sto stille – går videre", current.id); closePlayer("stalled"); }
   // Opptatt: noe spilles, eller spilleren står åpen for å lese eller svare
   // Et opplåst spor med ubesvart spørsmål holder spilleren åpen til svaret er riktig eller den lukkes (i bilmodus styrt av tidsgrensen)
   const waiting = current && !carMode && $("player").classList.contains("show") && needsAnswer(current) && isUnlocked(current);
-  const hard = current && ((!audio.paused && !audio.ended) || speaking || lingerUntil === Infinity || waiting);
+  const hard = current && ((!audio.paused && !audio.ended) || lingerUntil === Infinity || waiting);
   // Spilleren står åpen en stund etter avspilling; da kan bare neste post i sekvensen eller et spor du nettopp låste opp ta over
   const lingering = current && Date.now() < lingerUntil;
   const pool = [...new Set([...visibleTracks(), ...opened])];
@@ -1537,13 +1559,14 @@ function checkNearby() {
 }
 function nextAheadText() {
   if (!me) return "";
-  const ahead = visibleTracks().map(t => ({ t, d: dist(me, t) }))
+  const ahead = visibleTracks().filter(t => !onPause(t) && (!isOwn(t) || t.legacy || inTest(t)) && !(keepInMap(t) && isHeard(t))).map(t => ({ t, d: dist(me, t) }))
     .filter(x => course == null || angleDiff(course, bearing(me, x.t)) <= AHEAD_DEG).sort((a, b) => a.d - b.d)[0];
   return ahead ? `Neste: ${ahead.t.title || "spor"} om ${fmtDist(ahead.d)}` : "";
 }
 function setCar(on) {
   carMode = on; document.body.classList.toggle("car", on);
   if (on && !walking) toggleWalk(true);
+  if (on && !current) $("car-now").textContent = carIdle();
   syncModes();
 }
 function onPosition(pos) {
@@ -1589,6 +1612,7 @@ function setMode(m) {
   mode = m; syncModes();
   if ((m !== "sofa") !== walking) toggleWalk(m !== "sofa"); else render();
   renderTags(); renderCloud();
+  if (m === "move" && !activeSeq && whoNote()) toast(whoNote(), 5000);
   if (m === "activity" && !activeSeq) toast("🧩 Aktivitet: bare quiz, rebus og løp vises. Gå til en post, eller trykk på den og velg 🚩 Start.", 4500);
 }
 // Lyd må låses opp av et trykk på iPhone. Gjøres ved første trykk i appen, så eksemplet i dagens tips kan spilles av seg selv (10.3).
@@ -1598,7 +1622,6 @@ function unlockAudio() {
   audioUnlocked = true;
   audio.muted = true; audio.play().catch(() => {}).finally(() => { if (!audio.getAttribute("src")) audio.pause(); audio.muted = false; });   // ikke stopp et spor som har startet i mellomtiden
   ensureAudioGraph(); ag?.ctx.resume().catch(() => {});
-  try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } } catch {}
 }
 document.addEventListener("pointerdown", unlockAudio, { capture: true, once: true });
 function toggleWalk(force) {
@@ -1647,7 +1670,7 @@ function computeSequences() {
   seqMeta = {};
   Object.entries(groups).forEach(([id, g]) => {
     const first = g.find(t => t.seqTimed) || g[0];
-    seqMeta[id] = { id, name: first.seqName || "Sekvens", timed: !!g.find(t => t.seqTimed), limit: first.seqLimit || null, list: g.filter(t => !t.archived) };
+    seqMeta[id] = { id, name: first.seqName || "Sekvens", timed: !!g.find(t => t.seqTimed), limit: first.seqLimit || null, list: g.filter(t => !t.archived && t.kind !== "text") };
   });
 }
 const isTimed = t => !!(t.seqId && seqMeta[t.seqId]?.timed);
@@ -1661,23 +1684,70 @@ function startSeq(id, test, { quiet = false } = {}) {
     saveTest();
     if (run?.seq === id) { run = null; store.set("sp-run", null); }
   }
-  activeSeq = { id, test: !!test, start: Date.now() };
+  const resumed = !test && (!!paused[id] || (!quiet && hasProgress(m)));
+  const from = activeSeq ? activeSeq.from : (quiet || carMode ? null : mode);
+  const prev = activeSeq && activeSeq.id !== id && !activeSeq.test ? seqMeta[activeSeq.id] : null;
+  if (prev) parkSeq(prev);
+  delete paused[id]; store.set("sp-paused-seq", paused);
+  activeSeq = { id, test: !!test, start: Date.now(), last: Date.now(), from };
   store.set("sp-active-seq", activeSeq); showUpdate(); renderCloud();
   armed.clear();
   if (!quiet) {
     closePlayer();
-    if (mode !== "activity") setMode("activity");   // knappetrykket låser også opp lyden på iPhone
+    if (mode !== "activity" && !carMode) setMode("activity");   // knappetrykket låser også opp lyden på iPhone
     const pts = m.list.filter(secretVisible).map(t => [t.lat, t.lng]);
     if (pts.length) map.fitBounds(pts, { paddingTopLeft: [40, 170], paddingBottomRight: [40, 40], maxZoom: 17 });
   }
   toast(test ? `🧪 Test av «${m.name}»: du ser sekvensen som en deltaker. Låste poster kan åpnes med «Lat som jeg er her».`
-             : `🚩 «${m.name}» er startet. Bare postene i sekvensen vises. Trykk «Avslutt» øverst for å se alt igjen.`, 6000);
+             : `🚩 «${m.name}» er ${resumed ? "i gang igjen" : "startet"}.${prev && paused[prev.id] ? ` «${prev.name}» er satt på pause.` : ""} Bare postene i sekvensen vises. Trykk «Pause» øverst for å se alt igjen.`, 6000);
   render(); renderRun();
+}
+// ---- Pause (versjon 13) ----
+// Bare én sekvens er i gang om gangen. Starter en annen, eller har det ikke skjedd noe på en time, settes den på pause.
+// Fremdriften beholdes. Poster i en sekvens på pause spilles ikke av seg selv før man trykker «Fortsett».
+const SEQ_IDLE_MS = 3600e3;
+const onPause = t => !!(t.seqId && paused[t.seqId] && activeSeq?.id !== t.seqId);
+const hasProgress = m => m.list.some(t => heard.has(t.id) || solved.has(t.id) || unlocks[t.id]);
+const seqDone = m => m.list.length > 0 && m.list.every(postDone);
+const timedRunning = () => !!(run?.start && (!activeSeq || run.seq === activeSeq.id));
+function touchSeq(t) { if (activeSeq && t.seqId === activeSeq.id) { activeSeq.last = Date.now(); store.set("sp-active-seq", activeSeq); } }
+function parkSeq(m) { if (!seqDone(m)) paused[m.id] = Date.now(); store.set("sp-paused-seq", paused); }
+function pauseSeq({ auto = false } = {}) {
+  const m = activeSeq && seqMeta[activeSeq.id]; if (!m || activeSeq.test) { endSeq(); return; }
+  const id = m.id;
+  parkSeq(m);
+  const waiting = !!paused[id];
+  endSeq();
+  if (waiting) toast(`⏸ «${m.name}» er satt på pause${auto ? ", siden det er en time siden sist" : ""}. Fremdriften er lagret – du finner den i profilen.`, 7000, { label: "Fortsett", fn: () => startSeq(id, false) });
+}
+function idlePause() {
+  if (!activeSeq || activeSeq.test || !seqMeta[activeSeq.id] || timedRunning() || (!audio.paused && !audio.ended)) return;
+  if (Date.now() - (activeSeq.last || activeSeq.start || 0) > SEQ_IDLE_MS) pauseSeq({ auto: true });
+}
+setInterval(idlePause, 60000);
+// Første post i andre sekvenser kan også starte mens en sekvens er i gang (men ikke under et løp med tidtaking eller en test)
+function otherStarts() {
+  if (!activeSeq || activeSeq.test || timedRunning()) return [];
+  return Object.values(seqMeta).filter(m => m.id !== activeSeq.id && m.list.length > 1 && m.list[0].seqNo === 1 && available(m.list[0])).map(m => m.list[0]);
+}
+// Start på nytt: fremdriften nullstilles, også opplåsingene, så postene må oppsøkes igjen
+async function restartSeq(id) {
+  const m = seqMeta[id]; if (!m) return;
+  if (!confirm(`Starte «${m.name}» på nytt? Fremdriften din nullstilles, og du må innom postene igjen.`)) return;
+  const had = m.list.filter(t => unlocks[t.id]);
+  m.list.forEach(t => { heard.delete(t.id); solved.delete(t.id); skipped.delete(t.id); delete unlocks[t.id]; });
+  store.set("sp-heard", [...heard]); store.set("sp-solved", [...solved]); store.set("sp-skipped", [...skipped]); store.set("sp-unlocks", unlocks);
+  if (run?.seq === id) { run = null; store.set("sp-run", null); }
+  startSeq(id, false);
+  if (fb && user) for (const t of had) fb.deleteDoc(fb.doc(fb.db, "sp_users", user.uid, "unlocks", t.id)).catch(e => console.warn("Opplåsing ikke slettet", e));
 }
 function endSeq() {
   if (run && run.seq === activeSeq?.id) run = null, store.set("sp-run", null);
+  const from = activeSeq?.from;
   activeSeq = null; store.set("sp-active-seq", null);
-  closePlayer(); render(); renderRun(); renderCloud(); showUpdate();
+  closePlayer();
+  if (from && from !== "activity" && mode === "activity") setMode("move");   // tilbake til å vise alle spor, ikke bare aktiviteter
+  render(); renderRun(); renderCloud(); showUpdate();
 }
 function seqProgress() {
   const m = activeSeq && seqMeta[activeSeq.id]; if (!m) return null;
@@ -1708,7 +1778,7 @@ function renderRun() {
   box.classList.add("show");
   const pre = activeSeq?.test ? "🧪 " : "";
   if (run) {
-    box.classList.remove("fin");
+    box.classList.remove("fin"); $("run-x").textContent = "Avslutt";
     if (!run.start) { $("run-txt").textContent = `${pre}⏱ ${run.name} · klar ved start`; box.classList.remove("over"); return; }
     const el = Date.now() - run.start;
     const over = run.limit && el > run.limit * 60000;
@@ -1721,11 +1791,14 @@ function renderRun() {
   box.classList.toggle("fin", !p.next);
   const nxt = p.next ? ` · neste: post ${p.next.seqNo}${me ? ` · ${fmtDist(dist(me, p.next))}` : ""}` : " · fullført ✔";
   $("run-txt").textContent = `${pre}🚩 ${p.m.name} · ${p.done} av ${p.n}${nxt}`;
+  $("run-x").textContent = activeSeq.test || !p.next ? "Avslutt" : "⏸ Pause";
 }
 setInterval(() => (run || activeSeq) && renderRun(), 1000);
 $("run-x").onclick = () => {
   if (run && run.start && !activeSeq?.test && !confirm("Avslutte løpet? Tiden lagres ikke.")) return;
-  if (activeSeq) endSeq(); else { run = null; saveRun(); }
+  if (!activeSeq) { run = null; saveRun(); }
+  else if (activeSeq.test || (run && run.start) || !seqProgress()?.next) endSeq();
+  else pauseSeq();
 };
 $("run-skip").onclick = () => {
   const p = seqProgress(); if (!p?.next || !activeSeq?.test) return;
@@ -1735,14 +1808,16 @@ $("run-reset").onclick = () => { if (activeSeq?.test && confirm("Starte testen p
 function checkRun() {
   if (!me) return;
   for (const m of Object.values(seqMeta)) {
-    if (!m.timed || m.list.length < 2) continue;
-    if (activeSeq && activeSeq.id !== m.id) continue;   // en annen sekvens er startet
+    if (!m.timed || m.list.length < 2 || onPause(m.list[0])) continue;
+    // En annen sekvens er i gang: bare starten på et nytt løp slipper til, og ikke under et annet løp eller en test
+    const other = activeSeq && activeSeq.id !== m.id;
+    if (other && (activeSeq.test || timedRunning() || postDone(m.list[0]) || !available(m.list[0]))) continue;
     const at = n => m.list[n - 1], inside = t => segDist(prevMe, me, t) <= passReach(t);
     // Start: du er innenfor første spor. Tiden regnes fra siste gang du var der, så den starter når du drar fra start.
     if (inside(at(1)) && (!run || run.seq === m.id && run.next <= 2 || !run.start)) {
       const fresh = !run || run.seq !== m.id || !run.start;
       run = { seq: m.id, name: m.name, start: Date.now(), next: 2, n: m.list.length, limit: m.limit };
-      if (!activeSeq) startSeq(m.id, false, { quiet: true });
+      if (!activeSeq || other) startSeq(m.id, false, { quiet: true });
       saveRun();
       if (fresh) { toast(`⏱ ${m.name}: tidtakingen starter når du forlater start.${m.limit ? ` Frist: ${m.limit} min.` : ""}`, 5000); if (navigator.vibrate) navigator.vibrate([60, 40, 60]); }
       continue;
@@ -1843,7 +1918,7 @@ async function syncPub() {
 function setTracks(list) {
   applyPubs(list);
   tracks = list; byId = new Map(list.map(t => [t.id, t]));
-  computeSequences(); renderTags(); renderRecFilter(); renderLangFilter(); render(); renderCloud(); renderRun();
+  computeSequences(); renderWho(); renderTags(); renderRecFilter(); renderLangFilter(); render(); renderCloud(); renderRun();
 }
 async function loadAll() {
   tracksLoaded = false;
@@ -1860,7 +1935,7 @@ async function loadAll() {
     const col = collection(fb.db, "sp_tracks");
     const qs = [query(col, where("visibility", "==", "public"))];
     if (user) { qs.push(query(col, where("creator", "==", user.uid))); qs.push(query(col, where("allowed", "array-contains", user.uid))); }
-    if (isVerifier()) qs.push(query(col, where("review", "==", "pending")));
+    if (isVerifier()) qs.push(query(col, where("visibility", "==", "friends"), where("review", "==", "pending")));   // reglene gir ikke tilgang til private spor (versjon 13)
     const seen = new Map();
     const each = (name, fn) => fn().catch(e => console.warn(name + " ikke lastet", e.code || e));
     await Promise.all([
@@ -1879,7 +1954,8 @@ async function loadAll() {
   }
   tracksLoaded = true;
   setTracks([...legacyAll(), ...fresh]);
-  if (document.getElementById("pf-tracks")) { renderMyTracks(); renderMySeqs(); }
+  if (document.getElementById("pf-tracks")) { renderMyTracks(); renderMySeqs(); renderShared(); }
+  updateMeButton();
   if (fb) { tipsReady = true; tipWhenReady(); exampleArrived(); }
   // Står bruksområdene åpne mens eksemplene lastes, tegnes de på nytt, så de ikke ser ut til å mangle (10.6)
   if ($("help-bg").classList.contains("show") && !helpPick) openHelp();
@@ -2009,7 +2085,7 @@ async function afterSignIn() {
   await loadAll();
   await syncPub(); applyPubs(tracks); render();
   syncFriendAccess();
-  expiryNotice();
+  syncCounts(); expiryNotice(); moderationNotice(); idlePause();
 }
 // Varsel til eieren noen dager før et spor utløper (én gang per dag)
 const EXPIRY_WARN_DAYS = 3;
@@ -2058,14 +2134,60 @@ function updateMeButton() {
   const b = $("me-btn");
   if (isReal()) b.innerHTML = profile?.iconUrl ? `<img src="${esc(profile.iconUrl)}" alt="">` : "🙂";
   else b.textContent = "👤";
+  const n = newShared().length;
+  if (n) { b.insertAdjacentHTML("beforeend", `<span class="cnt">${n > 9 ? "9+" : n}</span>`); b.title = `${n} ${n === 1 ? "nytt spor" : "nye spor"} er delt med deg`; }
+  else b.title = "Profil og innlogging";
+}
+// ---- Delt med meg (versjon 13) ----
+// Tallet på profilknappen gjelder bare spor der noen har valgt deg som mottaker (t.to). Spor til alle venner står i samme liste, men teller ikke.
+const sharedWithMe = t => !!(isReal() && !isOwn(t) && t.visibility === "friends" && t.to?.includes(user.uid));
+const sharedAtOf = t => t.sharedAt || t.createdAt || 0;
+const sharedList = () => !isReal() ? [] : tracks.filter(t => t.visibility === "friends" && t.allowed?.includes(user.uid) && !isOwn(t) && playable(t) && inForce(t) && !flagHidden(t) && !isMuted(t)).sort((a, b) => sharedAtOf(b) - sharedAtOf(a));
+const sharedSeen = () => Math.max(profile?.sharedSeenAt || 0, store.get("sp-shared-seen", 0));
+const newShared = () => sharedList().filter(t => sharedWithMe(t) && sharedAtOf(t) > sharedSeen() && !isHeard(t));
+function renderShared() {
+  const box = $("pf-shared"); if (!box) return;
+  const list = sharedList(), fresh = new Set(newShared().map(t => t.id));
+  if (!list.length) { box.innerHTML = `<div class="hint">${tracksLoaded ? "Ingen har delt spor med deg ennå." : "Laster …"}</div>`; return; }
+  box.innerHTML = "";
+  list.slice(0, 50).forEach(t => {
+    const secret = accessOf(t) === "hidden" && !isUnlocked(t);   // røper ikke tittel eller sted
+    const r = document.createElement("div"); r.className = "list-row";
+    const info = [esc(recName(t)), fmtDate(sharedAtOf(t)), secret ? "du finner det når du er der" : me ? `${fmtDist(dist(me, t))} unna` : "", t.to?.length ? "bare til deg og utvalgte" : "til alle venner"].filter(Boolean).join(" · ");
+    r.innerHTML = `<span>${fresh.has(t.id) ? '<b class="new-tag">Ny</b>' : ""}<b>${secret ? "🗝 Et skjult spor" : esc(t.title || "Uten navn")}</b><br><span class="hint">${info}</span></span>${secret ? "" : "<button>Vis i kartet</button>"}`;
+    if (!secret) r.querySelector("button").onclick = () => { $("prof-bg").classList.remove("show"); map.setView([t.lat, t.lng], 17); play(t); };
+    box.appendChild(r);
+  });
+  if (fresh.size) {   // listen er åpnet: tallet nullstilles, også på andre enheter
+    const at = Date.now(); store.set("sp-shared-seen", at); if (profile) profile.sharedSeenAt = at;
+    fb.updateDoc(fb.doc(fb.db, "sp_users", user.uid), { sharedSeenAt: at }).catch(e => console.warn(e));
+    updateMeButton();
+  }
+}
+// ---- Antall egne spor føres på kontoen, så admin ser hvor mange en bruker har laget uten å ha tilgang til de private (versjon 13) ----
+async function syncCounts() {
+  if (!isReal() || !profile || !tracksLoaded) return;
+  const mine = tracks.filter(t => !t.legacy && t.creator === user.uid), c = { n: mine.length, priv: mine.filter(t => t.visibility === "private").length };
+  if (profile.counts?.n === c.n && profile.counts?.priv === c.priv) return;
+  try { await fb.updateDoc(fb.doc(fb.db, "sp_users", user.uid), { counts: c }); profile.counts = c; } catch (e) { console.warn("Antall spor ikke lagret", e.code || e); }
+}
+// Beskjed til eieren når et spor er tatt ned, avvist, godkjent eller satt tilbake siden sist
+function moderationNotice() {
+  if (!isReal()) return;
+  const since = store.get("sp-mod-seen", 0), mine = tracks.filter(t => !t.legacy && t.creator === user.uid && (t.reviewedAt || 0) > since && t.reviewedBy !== user.uid);
+  store.set("sp-mod-seen", Date.now());
+  if (!since || !mine.length) return;
+  const one = t => `«${t.title || "Et spor"}» ` + (t.archived ? "er tatt ned av administrator" : t.review === "rejected" ? "ble ikke godkjent for alle" : t.reviewNote ? "har fått svar på endringen" : t.archived === false && t.review !== "approved" ? "er satt tilbake" : t.review === "approved" ? "er godkjent, og alle kan høre det" : "er kontrollert");
+  setTimeout(() => toast(`${mine.length === 1 ? one(mine[0]) : `${mine.length} av sporene dine er behandlet av administrator`}.`, 9000, { label: "Mine spor", fn: openProfile }), 3500);
 }
 // Spor delt med «Venner» oppdateres når nye venner kommer til
 async function syncFriendAccess() {
   if (!isReal()) return;
-  const want = members.map(m => m.uid).sort().join(",");
-  for (const t of tracks.filter(t => t.creator === user.uid && t.visibility === "friends")) {
-    if ((t.allowed || []).slice().sort().join(",") === want) continue;
-    try { await fb.updateDoc(fb.doc(fb.db, "sp_tracks", t.id), { allowed: members.map(m => m.uid) }); t.allowed = members.map(m => m.uid); }
+  const all = members.map(m => m.uid), key = a => (a || []).slice().sort().join(",");
+  for (const t of tracks.filter(t => !t.legacy && t.creator === user.uid && t.visibility === "friends")) {
+    const want = t.to?.length ? all.filter(u => t.to.includes(u)) : all;   // utvalgte: nye venner får ikke tilgang
+    if (key(t.allowed) === key(want)) continue;
+    try { await fb.updateDoc(fb.doc(fb.db, "sp_tracks", t.id), { allowed: want }); t.allowed = want; }
     catch (e) { console.warn(e); }
   }
 }
@@ -2131,9 +2253,11 @@ function openProfile() {
     box.innerHTML = `<h2>Profil</h2>
       <div class="row"><img class="icon-preview" id="pf-icon" src="${esc(profile?.iconUrl || "")}" alt=""><div style="flex:1">
         <div><b>${esc(profile?.name || "")}</b></div><div class="hint">${esc(user.email || "")} · ${ROLE_NAMES[role()]}</div></div></div>
+      <label>Delt med meg</label><div id="pf-shared"></div>
+      <div id="pf-paused"></div>
       <label for="pf-name">Navn som vises på sporene dine</label><input type="text" id="pf-name" value="${esc(profile?.name || "")}" maxlength="60">
       <label>Eget ikon i kartet</label><input type="file" id="pf-file" accept="image/*">
-      <div class="hint">${role() === "user" ? "Som ny bruker kan du dele med venner. Når du får autorisert status, kan du dele med alle." : "Du kan dele spor med alle."}</div>
+      <div class="hint">Nye spor er det bare du som kan se og høre. ${role() === "user" ? "Du kan dele dem med venner, eller med alle etter godkjenning." : "Du kan dele dem med venner eller med alle."}</div>
       ${ADMIN_EMAILS.includes((user.email || "").toLowerCase()) && !user.emailVerified && !isAdmin() ? `<div class="hint" style="color:#c00">E-posten er ikke bekreftet ennå, så administratortilgangen er ikke aktiv. <a href="#" id="pf-verify">Send bekreftelse</a> og logg inn på nytt etterpå.</div>` : ""}
       <label>Avstand før spor spilles av</label>
       <div class="seg" id="pf-scale"><button data-s="near">Nær</button><button data-s="normal">Normal</button><button data-s="wide">Vid</button></div>
@@ -2160,7 +2284,7 @@ function openProfile() {
       };
       mbox.appendChild(r);
     });
-    renderMySeqs(); renderMyTracks(); renderRecList(); langPicker($("pf-langs"));
+    renderMySeqs(); renderMyTracks(); renderShared(); renderPaused(); renderRecList(); langPicker($("pf-langs"));
     $("pf-copy").onclick = () => navigator.clipboard.writeText(link).then(() => toast("Lenken er kopiert"));
     $("pf-out").onclick = async () => { await fb.signOut(fb.auth); $("prof-bg").classList.remove("show"); location.reload(); };
     $("pf-save").onclick = saveProfile;
@@ -2174,7 +2298,21 @@ function openProfile() {
     if (isVerifier()) renderAdmin();
   }
   $("pf-close").onclick = () => $("prof-bg").classList.remove("show");
-  $("prof-bg").classList.add("show");
+  $("prof-bg").classList.add("show"); box.scrollTop = 0;
+}
+// Sekvenser på pause: fortsett eller start på nytt
+function renderPaused() {
+  const box = $("pf-paused"); if (!box) return;
+  const ms = Object.keys(paused).map(id => seqMeta[id]).filter(Boolean).sort((a, b) => paused[b.id] - paused[a.id]);
+  box.innerHTML = ms.length ? "<label>⏸ På pause</label>" : "";
+  ms.forEach(m => {
+    const r = document.createElement("div"); r.className = "list-row";
+    r.innerHTML = `<span><b>${esc(m.name)}</b><br><span class="hint">${m.list.filter(postDone).length} av ${m.list.length} poster · satt på pause ${fmtDate(paused[m.id])}</span></span><button class="primary">Fortsett</button><button>Start på nytt</button>`;
+    const [go, again] = r.querySelectorAll("button"), hide = () => $("prof-bg").classList.remove("show");
+    go.onclick = () => { hide(); startSeq(m.id, false); };
+    again.onclick = () => { hide(); restartSeq(m.id); };
+    box.appendChild(r);
+  });
 }
 // Følger og dempet, med mulighet til å angre
 function renderRecList() {
@@ -2222,14 +2360,14 @@ function renderMyTracks() {
   if (old) setTimeout(() => box.insertAdjacentHTML("afterbegin", `<div class="hint">${old} spor fra den gamle appen er knyttet til deg.</div>`), 0);
   if (!mine.length && !tracksLoaded) { box.innerHTML = '<div class="hint">Laster …</div>'; return; }
   if (!mine.length) { box.innerHTML = '<div class="hint">Ingen ennå. Hold fingeren på krysset i kartet i 2 sekunder for å lage ditt første spor.</div>'; return; }
-  const VIS = { private: "Bare meg", friends: "Venner", public: "Alle" };
   box.innerHTML = "";
   mine.forEach(t => {
     const d = decayed(stats[t.id] || {});
     const replies = tracks.filter(x => x.replyTo === t.id).length;
     const r = document.createElement("div"); r.className = "list-row";
     r.innerHTML = `<span><b>${esc(t.title || "Uten navn")}</b>${t.replyTo ? " (svar)" : ""}<br><span class="hint">
-      ${new Date(t.createdAt).toLocaleDateString("nb-NO")} · ${VIS[t.visibility] || ""}${isLocked(t) ? " · " + ACCESS_NAMES[accessOf(t)].toLowerCase() : ""} · ${trackRadius(t)} m${t.review === "pending" ? " · <b>venter på godkjenning</b>" : t.review === "rejected" ? ` · <b>avvist</b>${t.reviewNote ? ": " + esc(t.reviewNote) : ""}` : ""}${t.seqName ? ` · ${esc(t.seqName)} #${t.seqNo}` : ""}${t.cats?.length ? " · " + t.cats.map(catName).map(esc).join(", ") : ""}${t.lang ? " · " + esc(LANGS[t.lang] || t.lang) : ""}<br>
+      ${new Date(t.createdAt).toLocaleDateString("nb-NO")} · ${esc(visText(t))}${isLocked(t) ? " · " + ACCESS_NAMES[accessOf(t)].toLowerCase() : ""} · ${trackRadius(t)} m${t.review === "rejected" ? ` · <b>avvist</b>${t.reviewNote ? ": " + esc(t.reviewNote) : ""}` : ""}${t.seqName ? ` · ${esc(t.seqName)} #${t.seqNo}` : ""}${t.cats?.length ? " · " + t.cats.map(catName).map(esc).join(", ") : ""}${t.lang ? " · " + esc(LANGS[t.lang] || t.lang) : ""}<br>
+      ${t.kind === "text" ? `<span class="stale">✍ Tekstspor leses ikke lenger opp, så dette spilles ikke. Trykk Rediger for å lese det inn med ekte stemme.</span><br>` : ""}${t.archived ? `<span class="stale">🗄 Tatt ned av administrator – vises ikke for noen.</span><br>` : ""}
       ${expired(t) ? `<span class="stale">⏳ Utløpt ${fmtDate(t.validTo)} – vises ikke. Trykk Rediger og sett en ny til-dato.</span><br>` : notYet(t) ? `Vises fra ${fmtDate(t.validFrom)}<br>` : t.validTo ? `Gjelder til ${fmtDate(t.validTo)}<br>` : ""}
       ${t.pendingEdit ? `<b>✏️ Endring venter på godkjenning</b><br>` : t.reviewNote && t.review !== "rejected" && t.visibility === "public" ? `<span class="stale">✏️ Endringen ble ikke godkjent: ${esc(t.reviewNote)}</span><br>` : ""}${reportHidden(t) ? `<span class="stale">⚑ Skjult for andre etter en melding om krenkende innhold. Administrator ser på det.</span><br>` : ""}
       Score ${Math.round(quality(t) * 100)} % · ${Math.round(d.s)} startet · ${Math.round(d.c)} hørt ferdig · ${replies} svar</span></span>
@@ -2239,7 +2377,7 @@ function renderMyTracks() {
     show.onclick = () => { $("prof-bg").classList.remove("show"); const p = t.replyTo ? byId.get(t.replyTo) || t : t; map.setView([p.lat, p.lng], 17); play(t); };
     del.onclick = async () => {
       if (!confirm(`Slette «${t.title || "sporet"}»?`)) return;
-      try { await fb.deleteDoc(fb.doc(fb.db, "sp_tracks", t.id)); setTracks(tracks.filter(x => x.id !== t.id)); renderMyTracks(); renderMySeqs(); toast("Sporet er slettet."); }
+      try { await fb.deleteDoc(fb.doc(fb.db, "sp_tracks", t.id)); setTracks(tracks.filter(x => x.id !== t.id)); renderMyTracks(); renderMySeqs(); syncCounts(); toast("Sporet er slettet."); }
       catch (e) { toast("Kunne ikke slette: " + (e.code || e.message)); }
     };
     box.appendChild(r);
@@ -2263,18 +2401,19 @@ async function saveProfile() {
   } catch (e) { $("pf-err").textContent = "Kunne ikke lagre: " + (e.code || e.message); }
   btn.disabled = false;
 }
-// Admin/verifikator: de nyeste sporene uansett hvem de er delt med (reglene gir verifikatorer lesetilgang til alle)
+// Admin/verifikator: de nyeste sporene som er delt med venner eller alle
 const VIS_ICON = { private: "🔒 Bare meg", friends: "👥 Venner", public: "🌍 Alle" };
 async function openNewest() {
   const box = $("newest");
   box.innerHTML = `<div class="row"><h2 style="flex:1">🆕 Nyeste spor</h2><button id="nw-x">✕</button></div>
-    <p class="hint">De 60 nyeste sporene fra alle brukere, også de som bare er delt med venner eller er private. ▶ viser sporet i kartet.</p>
+    <p class="hint">De 60 nyeste sporene fra alle brukere, også de som bare er delt med venner. Private spor vises ikke: dem er det bare eieren som kan se og høre. ▶ viser sporet i kartet.</p>
     <div id="nw-list" class="hint">Laster …</div>`;
   $("nw-x").onclick = () => $("new-bg").classList.remove("show");
   $("new-bg").classList.add("show");
   try {
-    const snap = await fb.getDocs(fb.query(fb.collection(fb.db, "sp_tracks"), fb.orderBy("createdAt", "desc"), fb.limit(60)));
-    const list = snap.docs.map(d => normTrack(d.id, d.data()));
+    const get = v => fb.getDocs(fb.query(fb.collection(fb.db, "sp_tracks"), fb.where("visibility", "==", v)));
+    const list = (await Promise.all([get("friends"), get("public")])).flatMap(x => x.docs).map(d => normTrack(d.id, d.data())).sort((a, b) => b.createdAt - a.createdAt).slice(0, 60);
+    applyPubs(list);
     const el = $("nw-list"); el.className = ""; el.innerHTML = "";
     if (!list.length) { el.innerHTML = '<p class="hint">Ingen spor ennå.</p>'; return; }
     list.forEach(t => {
@@ -2409,24 +2548,35 @@ async function renderAdminUsers() {
     const pub = { name: String(u.name).slice(0, 60), iconUrl: u.iconUrl || null };
     try { await fb.setDoc(fb.doc(fb.db, "sp_public", d.id), { ...pub, at: Date.now() }); pubs[d.id] = pub; } catch (e) { console.warn("sp_public", e.code); break; }
   }
-  const emails = {};
-  try { (await fb.getDocs(fb.collection(fb.db, "sp_emails"))).forEach(d => emails[d.id] = d.data().email); } catch (e) { console.info("sp_emails", e.code); }
+  const emails = {}, seenAt = {};
+  try { (await fb.getDocs(fb.collection(fb.db, "sp_emails"))).forEach(d => { emails[d.id] = d.data().email; seenAt[d.id] = d.data().at; }); } catch (e) { console.info("sp_emails", e.code); }
   const claims = await loadClaims(), counts = legacyCounts();
   const ownedBy = {};   // ny konto → antall arkivspor
   Object.entries(legacyOwners).forEach(([lu, o]) => { if (o.linkedUid) ownedBy[o.linkedUid] = (ownedBy[o.linkedUid] || 0) + (counts[lu] || 0); });
-  const own = {}; tracks.filter(t => !t.legacy).forEach(t => own[t.creator] = (own[t.creator] || 0) + 1);
+  // Aktivitet (versjon 13): bare tall. Hvilke spor noen har hørt, vises ikke, siden det kan røpe hvor de har vært.
+  const cnt = async (...w) => (await fb.getCountFromServer(fb.query(...w))).data().count;
+  const activity = async uid => {
+    const ev = fb.collection(fb.db, "sp_events"), tr = fb.collection(fb.db, "sp_tracks"), by = fb.where("creator", "==", uid), me_ = fb.where("uid", "==", uid);
+    const [all, ex, fr, pu] = await Promise.all([cnt(ev, me_), cnt(ev, me_, fb.where("example", "==", true)), cnt(tr, by, fb.where("visibility", "==", "friends")), cnt(tr, by, fb.where("visibility", "==", "public"))]);
+    return { listens: all - ex, shared: fr + pu };
+  };
   const rows = us.map(d => ({ d, u: d.data(), email: emails[d.id] || "" }))
     .sort((a, b) => (a.u.name || "").localeCompare(b.u.name || "", "nb"));
   const ub = $("ad-users"); ub.innerHTML = ""; ub.className = "";
   rows.forEach(({ d, u, email }) => {
     const r = document.createElement("div"); r.className = "list-row";
-    r.dataset.q = `${u.name || ""} ${email}`.toLowerCase();
-    const info = [email || "e-post ikke registrert ennå", own[d.id] ? `${own[d.id]} egne spor` : "", ownedBy[d.id] ? `eier ${ownedBy[d.id]} arkivspor` : ""].filter(Boolean).join(" · ");
-    r.innerHTML = `${u.iconUrl ? `<img src="${esc(u.iconUrl)}">` : ""}<span style="flex:1; min-width:0">${esc(u.name || d.id)}<br><span class="hint">${esc(info)}</span></span><select>${Object.entries(ROLE_NAMES).map(([k, v]) => `<option value="${k}" ${u.role === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+    r.style.flexWrap = "wrap"; r.dataset.q = `${u.name || ""} ${email}`.toLowerCase();
+    const info = [email || "e-post ikke registrert ennå", ownedBy[d.id] ? `eier ${ownedBy[d.id]} arkivspor` : ""].filter(Boolean).join(" · ");
+    r.innerHTML = `${u.iconUrl ? `<img src="${esc(u.iconUrl)}">` : ""}<span style="flex:1 1 70%; min-width:0"><b>${esc(u.name || d.id)}</b><br><span class="hint">${esc(info)}<br><span class="act">Henter aktivitet …</span></span></span><select style="flex:1 1 130px; width:auto; min-width:0">${Object.entries(ROLE_NAMES).map(([k, v]) => `<option value="${k}" ${u.role === k ? "selected" : ""}>${v}</option>`).join("")}</select>`;
     r.querySelector("select").onchange = async e => {
       try { await fb.updateDoc(d.ref, { role: e.target.value }); toast("Rollen er endret"); } catch (er) { toast("Feil: " + (er.code || er.message)); }
     };
     ub.appendChild(r);
+    const last = seenAt[d.id] ? `sist aktiv ${fmtDate(seenAt[d.id])}` : "ikke aktiv siden versjon 10";
+    activity(d.id).then(a => {
+      const c = u.counts, n = c ? Math.max(c.n, a.shared) : a.shared;
+      r.querySelector(".act").textContent = `${last} · ${n} spor${c ? (c.priv ? `, ${c.priv} private` : "") : " delt (private telles når brukeren har åpnet versjon 13)"} · ${a.listens} ${a.listens === 1 ? "lytting" : "lyttinger"}`;
+    }).catch(e => { console.warn("Aktivitet", e.code || e); r.querySelector(".act").textContent = last; });
   });
   // Lagt inn under Eiere, men ikke logget inn ennå
   const waiting = {};
@@ -2935,12 +3085,12 @@ async function archiveTrack(t) {
 }
 async function removeTrack(t) {
   if (!confirm("Slette sporet?")) return;
-  try { await fb.deleteDoc(fb.doc(fb.db, "sp_tracks", t.id)); $("close").click(); setTracks(tracks.filter(x => x.id !== t.id)); toast("Sporet er slettet."); }
+  try { await fb.deleteDoc(fb.doc(fb.db, "sp_tracks", t.id)); $("close").click(); setTracks(tracks.filter(x => x.id !== t.id)); syncCounts(); toast("Sporet er slettet."); }
   catch (e) { toast("Feil: " + (e.code || e.message)); }
 }
 
 // ================= Nytt spor =================
-const R = { reveal: "prev", kind: "audio", pos: "me", vis: "friends", access: "map", cats: new Set(), blob: null, mime: "", duration: 0, replyTo: null, recorder: null, timer: null };
+const R = { reveal: "prev", kind: "audio", pos: "me", vis: "private", to: null, access: "map", cats: new Set(), blob: null, mime: "", duration: 0, replyTo: null, recorder: null, timer: null };
 const maxRadius = () => canPublic() ? MAX_RADIUS : MAX_RADIUS_USER;
 const maxSeconds = () => canPublic() ? MAX_SECONDS_AUTH : MAX_SECONDS_USER;
 function seg(id, key, val) { $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset[key] === val)); }
@@ -2958,16 +3108,15 @@ function openRecorder({ replyTo = null, recorded = null, edit = null } = {}) {
   stopForComposing();
   if (edit?.pendingEdit) toast("En tidligere endring venter på godkjenning. Lagrer du nå, erstatter den nye endringen den.", 5000);
   Object.assign(R, { kind: edit ? (edit.kind || "audio") : "audio", blob: null, mime: "", duration: 0, replyTo: edit ? (edit.replyTo ? byId.get(edit.replyTo) || { id: edit.replyTo } : null) : replyTo,
-    edit, reveal: edit?.reveal === "site" ? "site" : "prev", pos: edit ? "keep" : recorded ? "map" : (me ? "me" : "map"), vis: canPublic() ? "public" : "friends", access: "map", accessTouched: !!edit, cats: new Set() });
+    edit, reveal: edit?.reveal === "site" ? "site" : "prev", pos: edit ? "keep" : recorded ? "map" : (me ? "me" : "map"), vis: replyTo && !edit ? (canPublic() ? "public" : "friends") : "private", to: edit?.to?.length ? [...edit.to] : null, access: "map", accessTouched: !!edit, cats: new Set() });
   if (!recorded && !edit) R.crossPos = null;
   if (edit) R.crossPos = null;
   replyTo = R.replyTo;
   $("rec-title").textContent = edit ? "Rediger spor" : replyTo ? `Svar på «${replyTo.title || "spor"}»` : "Nytt lydspor";
-  ["rec-name", "rec-desc", "rec-tags", "rec-textarea", "rec-seq-name", "rec-code", "rec-reveal", "rec-tlimit", "rec-from", "rec-to"].forEach(id => $(id).value = "");
+  ["rec-name", "rec-desc", "rec-tags", "rec-seq-name", "rec-code", "rec-reveal", "rec-tlimit", "rec-from", "rec-to"].forEach(id => $(id).value = "");
   $("rec-timed").checked = false; $("rec-timed-box").style.display = "none"; $("rec-limit-box").style.display = "none"; $("rec-reveal-box").style.display = "none";
   if (replyTo && !edit) $("rec-name").value = "Svar: " + (replyTo.title || "");
   $("rec-img").value = ""; $("rec-img-prev").style.display = "none"; $("rec-img-txt").style.display = ""; $("rec-more").open = !!edit;
-  $("rec-rights").checked = false;
   // Språk: standardspråket for innspilling, eller sporets språk ved redigering
   $("rec-lang").innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   $("rec-lang").value = edit ? (edit.lang || recLang) : (replyTo?.lang && replyTo.lang !== "none" ? replyTo.lang : recLang);
@@ -2981,7 +3130,6 @@ function openRecorder({ replyTo = null, recorded = null, edit = null } = {}) {
   $("rec-cat-box").style.display = replyTo ? "none" : "";
   $("rec-valid").style.display = replyTo ? "none" : "";
   $("rec-edit-note").style.display = edit && R.kind === "audio" ? "" : "none";
-  $("rec-switch").parentElement.style.display = edit ? "none" : "";
   $("rec-pos-keep").style.display = edit ? "" : "none";
   $("rec-code-clear").checked = false; $("rec-code-clear-box").style.display = edit?.codeHash?.length ? "flex" : "none";
   $("rec-code").placeholder = edit?.codeHash?.length ? "Nytt svar – la stå tomt for å beholde det gamle" : "F.eks. 1814 – flere svar skilles med /";
@@ -2990,15 +3138,12 @@ function openRecorder({ replyTo = null, recorded = null, edit = null } = {}) {
   const mine = {}; tracks.filter(t => t.creator === user.uid && t.seqId && !t.archived).forEach(t => { mine[t.seqId] = { name: t.seqName, n: Math.max(mine[t.seqId]?.n || 0, t.seqNo) }; });
   $("rec-seq").innerHTML = `<option value="">Ingen sekvens</option>${Object.entries(mine).map(([id, q]) => `<option value="${id}">${esc(q.name)}${edit?.seqId === id ? ` (dette sporet er #${edit.seqNo})` : ` (neste blir #${q.n + 1})`}</option>`).join("")}<option value="new">+ Ny sekvens …</option>`;
   $("rec-seq-name").style.display = "none";
-  // Den offentlige knappen skjules ved redigering for brukere som ikke kan dele med alle (godkjenning kan ikke sendes på nytt herfra)
-  $("rec-vis").querySelector('[data-v="public"]').style.display = edit && !canPublic() && edit.review !== "pending" ? "none" : "";
   if (edit) {
     $("rec-name").value = edit.title || ""; $("rec-desc").value = edit.desc || "";
     (edit.cats || []).forEach(c => R.cats.add(c));
     $("rec-tags").value = (edit.tags || []).join(", ");
     if (edit.validFrom) $("rec-from").value = isoDate(edit.validFrom);
     if (edit.validTo) $("rec-to").value = isoDate(edit.validTo);
-    if (R.kind === "text") { $("rec-textarea").value = edit.text || ""; $("rec-rights").checked = true; $("rec-textarea").oninput(); }
     if (edit.imageUrl) { $("rec-img-prev").src = edit.imageUrl; $("rec-img-prev").style.display = "block"; $("rec-img-txt").style.display = "none"; }
     R.vis = edit.review === "pending" ? "public" : (edit.visibility || "friends");
     R.access = accessOf(edit);
@@ -3007,8 +3152,9 @@ function openRecorder({ replyTo = null, recorded = null, edit = null } = {}) {
     $("rec-seq").value = edit.seqId && mine[edit.seqId] ? edit.seqId : "";
   }
   renderCats();
-  setKind(R.kind);
-  if (edit) $("rec-audio").style.display = "none";
+  // Et gammelt tekstspor kan leses inn på nytt: teksten vises som manus over opptaket (versjon 13)
+  $("rec-text").style.display = R.kind === "text" ? "" : "none"; $("rec-script").textContent = edit?.text || "";
+  $("rec-audio").style.display = edit && R.kind !== "text" ? "none" : "";
   setReveal(R.reveal);
   setPos(R.pos); setVis(R.vis); setAccess(R.access); setRadius(edit ? (edit.radius || DEFAULT_RADIUS) : DEFAULT_RADIUS);
   R.accessTouched = !!edit;
@@ -3058,12 +3204,6 @@ function renderSeqOverview() {
   const ok = plan.list.length > 1 && !tips.length ? '<div class="seq-ok">✔ Postene dukker opp én og én etter hvert som de løses.</div>' : "";
   box.innerHTML = `<div class="seq-ov"><div class="hint" style="margin:0 0 .25rem">Slik blir sekvensen · 👁 i kartet · 🔒 må være der · 🗝 skjult · 🕳 skjult til man er der · ❓ spørsmål</div>${seqListHtml(plan.list)}${tips.map(x => `<div class="seq-warn">⚠ ${esc(x)}</div>`).join("")}${ok}</div>`;
 }
-function setKind(k) {
-  R.kind = k;
-  $("rec-switch").textContent = k === "audio" ? "Vil du heller skrive en tekst som leses opp?" : "Vil du heller ta opp lyd?";
-  $("rec-audio").style.display = k === "audio" ? "" : "none";
-  $("rec-text").style.display = k === "text" ? "" : "none";
-}
 function setPos(p) {
   if (p === "me" && !me) { toast("Slå på gå-modus for å bruke posisjonen din, eller velg et sted i kartet."); p = R.edit ? "keep" : "map"; }
   if (p === "keep" && !R.edit) p = "map";
@@ -3089,9 +3229,62 @@ $("pick-ok").onclick = () => endPick(true);
 $("pick-cancel").onclick = () => endPick(false);
 function setVis(v) {
   R.vis = v; seg("rec-vis", "v", v);
-  $("rec-vis-hint").textContent = v === "private" ? "Bare du kan høre sporet."
-    : v === "friends" ? `Dine ${members.length} venner kan høre sporet.`
+  $("rec-to-box").style.display = v === "friends" && members.length ? "" : "none";
+  if (v === "friends") friendPicker($("rec-to-box"), R.to, to => { R.to = to; setVis("friends"); });
+  $("rec-vis-hint").textContent = v === "private" ? `🔒 ${ONLY_ME}. Du kan dele det senere.`
+    : v === "friends" ? (!members.length ? "Du har ingen venner i SoundPin ennå. Inviter noen med lenken i profilen, så kan de høre sporet." : R.to ? (R.to.length ? `Bare ${R.to.length === 1 ? "den du har valgt" : `de ${R.to.length} du har valgt`}, kan høre sporet, og får se at du har delt det.` : "Velg hvem som skal høre sporet.") : `Alle vennene dine (${members.length}) kan høre sporet.`)
     : canPublic() ? "Alle kan høre sporet." : `Sporet sendes til godkjenning før alle kan høre det. Til da kan dine ${members.length} venner høre det.`;
+}
+// Alle venner, eller bare utvalgte (versjon 13). to = null betyr alle venner, også de som kommer til senere.
+function friendPicker(box, to, onChange) {
+  box.innerHTML = `<div class="seg" style="margin-top:.4rem"><button type="button" data-m="all" class="${to ? "" : "on"}">Alle venner</button><button type="button" data-m="some" class="${to ? "on" : ""}">Bare utvalgte</button></div>
+    ${to ? `<div class="chips" id="rec-to-list">${members.map(m => `<button type="button" data-u="${esc(m.uid)}" class="${to.includes(m.uid) ? "on" : ""}">${to.includes(m.uid) ? "✓ " : ""}${esc(m.name || "Venn")}</button>`).join("")}</div>` : ""}`;
+  box.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.m) onChange(b.dataset.m === "all" ? null : (to || []));
+    else onChange(to.includes(b.dataset.u) ? to.filter(u => u !== b.dataset.u) : [...to, b.dataset.u]);
+  };
+}
+// Feltene som styrer hvem som kan høre et spor. «Alle» fra en vanlig bruker: deles med venner til en admin har godkjent.
+function sharing(vis, to, old = null) {
+  const wait = vis === "public" && !canPublic() && old?.visibility !== "public";
+  const v = wait ? "friends" : vis, sel = v === "friends" && !wait && to?.length ? to : null;
+  const out = { visibility: v, to: sel, allowed: v === "friends" ? (sel ? sel.filter(u => members.some(m => m.uid === u)) : members.map(m => m.uid)) : [],
+    review: wait ? "pending" : v === "public" ? (old?.review ?? null) : old?.review === "rejected" ? "rejected" : null };
+  const changed = !old || old.visibility !== out.visibility || JSON.stringify(old.to || null) !== JSON.stringify(out.to);
+  if (changed) out.sharedAt = v === "private" ? null : Date.now();
+  return out;
+}
+async function setSharing(t, vis, to = null) {
+  const upd = sharing(vis, to, t);
+  await fb.updateDoc(fb.doc(fb.db, "sp_tracks", t.id), upd);
+  Object.assign(t, upd); setTracks([...tracks]); syncCounts();
+  if (current === t) play(t);
+  toast(upd.review === "pending" ? "Sendt til godkjenning. Til da kan vennene dine høre sporet." : `${visText(t)}${upd.visibility === "private" ? "." : " kan nå høre sporet."}`, 4500);
+}
+// «Vil du dele det?»: etter lagring av et privat spor, og fra «Del med …» i spilleren
+function openShare(t, { saved = false } = {}) {
+  const box = $("share"); let to = t.to?.length ? [...t.to] : null, pick = t.visibility === "friends";
+  const close = () => $("share-bg").classList.remove("show");
+  const draw = () => {
+    box.innerHTML = `<h2>${saved ? "Sporet er lagret" : `Hvem kan høre «${esc(t.title || "sporet")}»?`}</h2>
+      <p>${t.visibility === "private" ? `🔒 <b>${ONLY_ME}.</b>${saved ? " Vil du dele det?" : ""}` : esc(visText(t))}</p>
+      ${pick && members.length ? `<div id="share-to"></div>` : ""}
+      ${pick && !members.length ? '<p class="hint">Du har ingen venner i SoundPin ennå. Kopier invitasjonslenken i profilen og send den til noen, så kan de høre det du deler med venner.</p>' : ""}
+      <div class="err" id="share-err"></div>
+      <div class="share-btns">
+        ${pick && members.length ? '<button class="primary" id="share-f">👥 Del med venner</button>' : `<button id="share-p">👥 Del med venner …</button>`}
+        <button id="share-a">🌍 Del med alle${canPublic() ? "" : " (etter godkjenning)"}</button>
+        <button id="share-m">${t.visibility === "private" ? (saved ? "🔒 Behold det for meg selv" : "Lukk") : "🔒 Bare meg"}</button>
+      </div>`;
+    if ($("share-to")) friendPicker($("share-to"), to, x => { to = x; draw(); });
+    const go = async (v, sel) => { try { await setSharing(t, v, sel); close(); } catch (e) { $("share-err").textContent = "Kunne ikke lagre: " + (e.code || e.message); } };
+    if ($("share-p")) $("share-p").onclick = () => { pick = true; draw(); };
+    if ($("share-f")) $("share-f").onclick = () => { if (to && !to.length) { $("share-err").textContent = "Velg minst én venn."; return; } go("friends", to); };
+    $("share-a").onclick = () => go("public");
+    $("share-m").onclick = () => t.visibility === "private" ? close() : go("private");
+  };
+  draw(); $("share-bg").classList.add("show");
 }
 function setAccess(a) {
   R.access = a; seg("rec-access", "a", a);
@@ -3144,7 +3337,6 @@ const isoDate = ms => { const d = new Date(ms); return `${d.getFullYear()}-${Str
 const dateVal = id => { const v = $(id).value; return v ? new Date(v + "T00:00").getTime() : null; };
 $("rec-lang").onchange = () => updateSummary();
 $("rec-from").onchange = $("rec-to").onchange = () => updateSummary();
-$("rec-switch").onclick = e => { e.preventDefault(); setKind(R.kind === "audio" ? "text" : "audio"); };
 $("rec-x").onclick = () => $("rec-cancel").click();
 $("rec-img").onchange = () => {
   const f = $("rec-img").files[0];
@@ -3172,14 +3364,7 @@ $("rec-code").oninput = () => { $("rec-reveal-box").style.display = $("rec-code"
 $("rec-name").addEventListener("input", () => $("rec-seq").value && renderSeqOverview());
 $("rec-access").onclick = e => { const b = e.target.closest("[data-a]"); if (b) { R.accessTouched = true; setAccess(b.dataset.a); } };
 $("rec-radius").oninput = () => setRadius(+$("rec-radius").value);
-$("rec-textarea").oninput = () => {
-  const n = ($("rec-textarea").value.match(/\S+/g) || []).length;
-  const max = Math.round(WORDS_PER_90S * maxSeconds() / 90);
-  $("rec-words").textContent = `${n} av maks ${max} ord (ca. ${fmtTime(n / WORDS_PER_90S * 90)})`;
-  $("rec-words").style.color = n > max ? "#c00" : "";
-};
-$("rec-speak").onclick = e => { e.preventDefault(); const t = $("rec-textarea").value.trim(); if (t) speak({ id: "_preview", text: t }); };
-$("rec-cancel").onclick = () => { stopRecording(); speechSynthesis?.cancel(); $("rec-bg").classList.remove("show"); };
+$("rec-cancel").onclick = () => { stopRecording(); $("rec-bg").classList.remove("show"); };
 
 async function startRecording() {
   try {
@@ -3224,22 +3409,23 @@ async function resizeImage(file, max, square = false) {
   return new Promise(res => c.toBlob(res, "image/jpeg", 0.85));
 }
 
+// Måler lydstyrken og laster opp opptaket i skjemaet
+async function uploadAudio(id) {
+  let loud = null;
+  try { loud = await measureLoudness(await R.blob.arrayBuffer()); } catch (e) { console.warn("Lydstyrke ikke målt", e); }
+  const ext = R.mime.includes("mp4") ? "m4a" : R.mime.includes("ogg") ? "ogg" : "webm";
+  const r = fb.storageRef(fb.storage, `sp/${user.uid}/audio/${id}.${ext}`);
+  await fb.uploadBytes(r, R.blob, { contentType: R.mime });
+  return { audioUrl: await fb.getDownloadURL(r), loud };
+}
 $("rec-save").onclick = async () => {
   const err = $("rec-err"); err.textContent = "";
   const title = $("rec-name").value.trim();
   if (!title) { err.textContent = "Gi sporet en tittel."; return; }
+  if (R.vis === "friends" && R.to && !R.to.length) { err.textContent = "Velg hvem som skal høre sporet, eller velg «Alle venner»."; return; }
   if (R.edit) return saveEdit(title);
-  let text = "";
-  if (R.kind === "audio") {
-    if (R.recorder) stopRecording();
-    if (!R.blob) { err.textContent = "Ta opp lyd først."; return; }
-  } else {
-    text = $("rec-textarea").value.trim();
-    const n = (text.match(/\S+/g) || []).length, max = Math.round(WORDS_PER_90S * maxSeconds() / 90);
-    if (!n) { err.textContent = "Skriv en tekst først."; return; }
-    if (n > max) { err.textContent = `Teksten er for lang (${n} ord, maks ${max}). Del den gjerne opp i en sekvens.`; return; }
-    if (!$("rec-rights").checked) { err.textContent = "Bekreft at du har rett til å bruke teksten."; return; }
-  }
+  if (R.recorder) stopRecording();
+  if (!R.blob) { err.textContent = "Ta opp lyd først."; return; }
   const pos = R.replyTo ? { lat: R.replyTo.lat, lng: R.replyTo.lng } : (R.pos === "me" && me ? me : (R.crossPos || map.getCenter()));
   let seqId = null, seqName = null, seqNo = 0;
   const sv = $("rec-seq").value;
@@ -3269,14 +3455,8 @@ $("rec-save").onclick = async () => {
   const btn = $("rec-save"); btn.disabled = true; btn.textContent = "Laster opp …";
   try {
     const id = fb.doc(fb.collection(fb.db, "sp_tracks")).id;
-    let audioUrl = null, imageUrl = null, loud = null;
-    if (R.kind === "audio") {
-      try { loud = await measureLoudness(await R.blob.arrayBuffer()); } catch (e) { console.warn("Lydstyrke ikke målt", e); }
-      const ext = R.mime.includes("mp4") ? "m4a" : R.mime.includes("ogg") ? "ogg" : "webm";
-      const r = fb.storageRef(fb.storage, `sp/${user.uid}/audio/${id}.${ext}`);
-      await fb.uploadBytes(r, R.blob, { contentType: R.mime });
-      audioUrl = await fb.getDownloadURL(r);
-    }
+    let imageUrl = null;
+    const { audioUrl, loud } = await uploadAudio(id);
     const f = $("rec-img").files[0];
     if (f) {
       const r = fb.storageRef(fb.storage, `sp/${user.uid}/img/${id}.jpg`);
@@ -3287,13 +3467,10 @@ $("rec-save").onclick = async () => {
       title, desc: $("rec-desc").value.trim(),
       cats: R.replyTo ? [] : [...R.cats].slice(0, 2), tags: R.replyTo ? [] : parseMerker($("rec-tags").value),
       lang: $("rec-lang").value || recLang, validFrom, validTo,
-      lat: pos.lat, lng: pos.lng, kind: R.kind, audioUrl, imageUrl, text: text || null,
-      duration: R.kind === "audio" ? Math.round(R.duration) : Math.round((text.match(/\S+/g) || []).length / WORDS_PER_90S * 90),
+      lat: pos.lat, lng: pos.lng, kind: "audio", audioUrl, imageUrl, text: null,
+      duration: Math.round(R.duration),
       creator: user.uid,
-      // «Alle» fra en vanlig bruker: deles med venner til en admin har godkjent
-      visibility: R.vis === "public" && !canPublic() ? "friends" : R.vis,
-      allowed: R.vis === "friends" || (R.vis === "public" && !canPublic()) ? members.map(m => m.uid) : [],
-      review: R.vis === "public" && !canPublic() ? "pending" : null,
+      ...sharing(R.vis, R.to),
       radius: R.replyTo ? null : Math.min(maxRadius(), clampRadius(+$("rec-radius").value)),
       access: R.replyTo ? "map" : R.access, hidden: !R.replyTo && R.access === "hidden",
       reveal: !R.replyTo && R.access === "hidden" && seqId && R.reveal === "site" ? "site" : null,
@@ -3313,8 +3490,10 @@ $("rec-save").onclick = async () => {
     // Vis det nye sporet litt over krysset, så det ikke skjules
     if (!R.replyTo) { map.setView([data.lat, data.lng], Math.max(map.getZoom(), 16), { animate: false }); map.panBy([0, 90], { animate: false }); }
     $("rec-bg").classList.remove("show");
-    toast(R.replyTo ? "Svaret er lagret." : data.review === "pending" ? "Sporet er lagret og sendt til godkjenning. Til da kan vennene dine høre det." : "Sporet er lagret.", 4500);
+    if (R.replyTo || data.visibility !== "private") toast(R.replyTo ? "Svaret er lagret." : data.review === "pending" ? "Sporet er lagret og sendt til godkjenning. Til da kan vennene dine høre det." : "Sporet er lagret.", 4500);
+    syncCounts();
     if (R.replyTo) play(R.replyTo);
+    else if (data.visibility === "private") openShare(byId.get(id) || added, { saved: true });
   } catch (e) { err.textContent = "Kunne ikke lagre: " + (e.code || e.message); }
   btn.disabled = false; btn.textContent = "Lagre";
 };
@@ -3332,18 +3511,8 @@ async function saveEdit(title) {
     if (R.pos === "me" && me) { upd.lat = me.lat; upd.lng = me.lng; }
     else if (R.pos === "map") { const c = R.crossPos || map.getCenter(); upd.lat = c.lat; upd.lng = c.lng; }
   }
-  // Hvem kan høre det (godkjenningsstatus kan ikke endres herfra)
-  if (t.review !== "pending") {
-    const v = R.vis === "public" && !canPublic() ? t.visibility : R.vis;
-    upd.visibility = v;
-    upd.allowed = v === "friends" ? members.map(m => m.uid) : (v === "public" ? [] : []);
-  }
-  if (R.kind === "text") {
-    const text = $("rec-textarea").value.trim(), n = (text.match(/\S+/g) || []).length, max = Math.round(WORDS_PER_90S * maxSeconds() / 90);
-    if (!n) { err.textContent = "Teksten kan ikke være tom."; return; }
-    if (n > max) { err.textContent = `Teksten er for lang (${n} ord, maks ${max}).`; return; }
-    upd.text = text; upd.duration = Math.round(n / WORDS_PER_90S * 90);
-  }
+  // Hvem kan høre det. Et spor som venter på godkjenning, beholder plassen i køen så lenge «Alle» er valgt.
+  if (!(t.review === "pending" && R.vis === "public")) Object.assign(upd, sharing(R.vis, R.to, t));
   // Kodeord: tomt felt beholder det gamle svaret
   if (!R.replyTo) {
     if ($("rec-code-clear").checked) { upd.codeHash = null; upd.codeReveal = null; }
@@ -3377,6 +3546,10 @@ async function saveEdit(title) {
   // Den godkjente utgaven vises til endringen er godkjent. Å gjøre sporet mindre synlig trenger ingen godkjenning.
   const reReview = t.visibility === "public" && !canPublic() && upd.visibility === "public";
   if (reReview && (newSeq !== oldSeq || (wantNo != null && wantNo !== t.seqNo))) { err.textContent = "Sekvensen kan ikke endres på et spor som er delt med alle. Kontakt en administrator."; return; }
+  if (R.kind === "text") {
+    if (R.recorder) stopRecording();
+    if (reReview && R.blob) { err.textContent = "Et tekstspor som er delt med alle, kan ikke leses inn på nytt her. Slett det og lag det på nytt."; return; }
+  }
   const btn = $("rec-save"); btn.disabled = true; btn.textContent = "Lagrer …";
   try {
     const f = $("rec-img").files[0];
@@ -3385,6 +3558,7 @@ async function saveEdit(title) {
       await fb.uploadBytes(r, await resizeImage(f, 1200), { contentType: "image/jpeg" });
       upd.imageUrl = await fb.getDownloadURL(r);
     }
+    if (R.kind === "text" && R.blob) Object.assign(upd, { kind: "audio", text: null, duration: Math.round(R.duration) }, await uploadAudio(t.id));
     if (reReview) {
       const pe = {};
       Object.entries(upd).forEach(([k, v]) => { if (EDIT_FIELDS.includes(k) && JSON.stringify(v ?? null) !== JSON.stringify(t[k] ?? null)) pe[k] = v ?? null; });
@@ -3405,7 +3579,7 @@ async function saveEdit(title) {
     Object.assign(t, upd);
     if (wantNo != null) t.seqNo = wantNo - 0.5;   // foran den som har nummeret i dag; nummereres om under
     if (carry) { await fb.updateDoc(fb.doc(fb.db, "sp_tracks", carry.id), { seqTimed: true, seqLimit: oldMeta.limit || null }); carry.seqTimed = true; carry.seqLimit = oldMeta.limit || null; }
-    setTracks([...tracks]);
+    setTracks([...tracks]); syncCounts();
     if (newSeq) await renumberSeq(newSeq, t.id, wantNo);
     if (oldSeq && oldSeq !== newSeq) await renumberSeq(oldSeq);
     $("rec-bg").classList.remove("show");
@@ -3525,8 +3699,8 @@ const INTRO = [
     <button class="primary" id="in-uc-go" style="width:100%; margin-top:.7rem; padding:.7rem">💡 Se hva du kan lage</button>` },
   { ico: "🎧", h: "Lytte", txt: `<ul><li>Trykk på en prikk i kartet for å høre sporet.</li><li>Velg modus øverst: <b>🛋 Sofa</b> for å trykke deg rundt hjemmefra, <b>🚶 Gå</b> når sporene skal spilles av automatisk der du går, <b>🚗 Bil og båt</b> for en enkel visning når du kjører eller seiler, og <b>🧩 Aktivitet</b> for quiz, rebus og løp. Appen bytter selv fra Gå til Bil når farten øker.</li><li><b>🗺</b> bytter mellom vanlig kart og varmekart.</li><li>🔒 betyr at du må være på stedet én gang for å låse opp sporet.</li><li>Kategoriene og #merkene øverst filtrerer kartet, sammen med innspiller- og språklista.</li></ul>` },
   { ico: "🚗", h: "I bil og båt", txt: `<ul><li>Når du kjører, bytter appen til en enkel visning med stort bilde og tittel.</li><li>Bare korte spor spilles, og mer tekst vises først når du står stille.</li><li>Ha blikket der du ferdes – sporene kommer av seg selv.</li></ul>` },
-  { ico: "🎙", h: "Lage spor", txt: `<ul><li><b>Hold fingeren på krysset</b> midt i kartet i 2 sekunder. Når ringen er full, står det «Snakk nå». Snakk, og slipp for å lagre. Nedtellingen viser hvor lang tid du har igjen.</li><li><b>Slipp med en gang ringen er full</b> for flere valg: skrive tekst, bilde, radius, skjult spor, sekvens, kodeord og tidtaking.</li><li>Hør gjennom før du lagrer, og ta opp på nytt hvis du vil.</li><li>Du må logge inn (👤) for å lage spor.</li></ul>` },
-  { ico: "👥", h: "Dele og følge", txt: `<ul><li>Velg hvem som kan høre sporet: <b>Bare meg</b>, <b>Venner</b> eller <b>Alle</b>.</li><li>Inviter venner med lenken i profilen, og bruk <b>📣 Utfordre</b> for å få andre til å fortelle sin historie.</li><li><b>☆ Følg</b> innspillere du liker, og <b>🔕 Demp</b> dem du ikke vil høre.</li></ul>` },
+  { ico: "🎙", h: "Lage spor", txt: `<ul><li><b>Hold fingeren på krysset</b> midt i kartet i 2 sekunder. Når ringen er full, står det «Snakk nå». Snakk, og slipp for å lagre. Nedtellingen viser hvor lang tid du har igjen.</li><li><b>Slipp med en gang ringen er full</b> for flere valg: bilde, radius, skjult spor, sekvens, kodeord og tidtaking.</li><li>Hør gjennom før du lagrer, og ta opp på nytt hvis du vil.</li><li>Du må logge inn (👤) for å lage spor.</li></ul>` },
+  { ico: "👥", h: "Dele og følge", txt: `<ul><li>Nye spor er <b>🔒 Bare meg</b>: bare du kan se og høre dem. Del med <b>👥 Venner</b> (alle eller utvalgte) eller <b>🌍 Alle</b> når du vil.</li><li><b>Mine / Venner / Alle</b> øverst velger hvilke spor kartet viser.</li><li>Inviter venner med lenken i profilen, og bruk <b>📣 Utfordre</b> for å få andre til å fortelle sin historie.</li><li><b>☆ Følg</b> innspillere du liker, og <b>🔕 Demp</b> dem du ikke vil høre.</li></ul>` },
   { ico: "💡", h: "Hva kan du bruke det til?", txt: `<p>En hilsen til en du er glad i, veitips, turistguide, quiz på vei til hytta, rebusløp, regatta, dialektreise og mye mer.</p><p><b>Hver gang du åpner SoundPin, får du et tips</b> – med et eksempel du kan høre. Trykk <b>?</b> øverst når som helst for å se alle bruksområdene og denne introduksjonen igjen.</p>`, last: true }
 ];
 let introAt = 0;
@@ -3566,12 +3740,12 @@ const showcase = { t: null };
 const SCENES = [
   `<div class="sc sc1"><div class="sc-pic"><span class="h">🏠</span><span class="pin">📍</span><i class="w w1"></i><i class="w w2"></i><span class="walker">🚶</span></div>
     <h3>Hør historien om stedet</h3><p>Gå forbi – og hør historien om stedet. Telefonen kan ligge i lomma.</p></div>`,
-  `<div class="sc sc2"><div class="sc-pic"><div class="rg r3"><b>🌍 Alle</b></div><div class="rg r2"><b>👥 Venner</b></div><div class="rg r1"><b>🙂 Bare meg</b></div></div>
-    <h3>Du velger hvem som skal kunne lytte</h3><p>Alt starter hos vennene dine.</p></div>`,
+  `<div class="sc sc2"><div class="sc-pic"><div class="rg r3"><b>🌍 Alle</b></div><div class="rg r2"><b>👥 Venner</b></div><div class="rg r1"><b>🔒 Bare meg</b></div></div>
+    <h3>Du velger hvem som skal kunne lytte</h3><p>Et nytt spor er det bare du som kan se og høre – til du velger å dele det.</p></div>`,
   `<div class="sc sc3"><div class="sc-pic"><div class="faces"><span>👵</span><span>🧔</span><span>👧</span><span>👨‍🌾</span><span>👩‍🦱</span></div>
     <div class="wave">${"<i></i>".repeat(15)}</div><div class="kremt">«kremt» <b>😊</b></div></div>
     <h3>Ekte stemmer fra ekte folk</h3><p>Ingen høres ut som på radio – og det er hele poenget.</p>
-    <p class="hint">Hør gjennom før du lagrer, ta opp på nytt, eller skriv i stedet.</p></div>`
+    <p class="hint">Hør gjennom før du lagrer, ta opp på nytt, eller la noen andre fortelle.</p></div>`
 ];
 function closeIntro() { clearTimeout(showcase.t); store.set("sp-intro-off", $("in-off").checked); $("spw-guide").classList.remove("show"); }
 // 10.4: tipset vises først når eksemplene er lastet. Trykket man «Hopp over» raskt, kom tipset før – uten ▶ og uten avspilling.
@@ -3598,7 +3772,7 @@ const USE_CASES = [
     txt: "Legg igjen en hilsen der den du er glad i bor, ofte er – eller der dere møttes. Gjør den skjult og del den med vennene dine. Den åpner seg når hun eller han er der.",
     how: "Minner · skjult · venner · del lenken", preset: { cats: ["memories"], access: "hidden", vis: "friends", radius: 40 } },
   { id: "memorylane", mode: "sofa", eve: true, ico: "🕰", h: "Memory lane", txt: "Fortell et minne fra et sted, og utfordre venner til å fortelle sine minner fra samme sted med «💬 Svar». Som et fotoalbum – bare med ekte stemmer.",
-    how: "Minner og historier · 📣 Utfordre · 💬 Svar", preset: { cats: ["memories"] } },
+    how: "Minner og historier · 📣 Utfordre · 💬 Svar", preset: { cats: ["memories"], vis: "friends" } },
   { id: "hjemlengsel", mode: "sofa", eve: true, ico: "🏡", h: "Hjemlengsel", txt: "Bor du et annet sted enn du vokste opp? Hør minnene fra hjemstedet hjemmefra, og svar med dine egne. Bruk gjerne et felles merke for stedet, som #fister.",
     how: "Minner og historier · merke for stedet · 💬 Svar", preset: { cats: ["memories"], vis: "public" } },
   { id: "slekt", mode: "sofa", eve: true, ico: "👵", h: "Slektas historier", s: "Slektas historier",
@@ -3618,7 +3792,7 @@ const USE_CASES = [
   { id: "kommune", mode: "move", car: true, official: true, ico: "🛡", h: "Kommune og Vegvesen", txt: "For offentlige organer: veiarbeid, stengt kai eller kokevarsel – der folk ferdes, og bare så lenge det gjelder.",
     how: "Sikkerhet og myndighetsinfo · fra- og til-dato · rollen Offentlig organ", preset: { cats: ["official"], validDays: 14, vis: "public", radius: 150 } },
   { id: "hvaskjer", mode: "move", ico: "📣", h: "Hva skjer her?", txt: "Dugnad, loppemarked eller gatefest – legg det der det skjer, med dato. Sporet forsvinner av seg selv når det er over.",
-    how: "Nabolaget · fra- og til-dato", preset: { cats: ["local"], validDays: 7 } },
+    how: "Nabolaget · fra- og til-dato", preset: { cats: ["local"], validDays: 7, vis: "public" } },
   { id: "nabolaget", mode: "move", ico: "🏘", h: "Fortell om nabolaget ditt", txt: "Hvem bygde huset på hjørnet? Hva skjedde på løkka? Legg spor ved stedene, gjerne som en vandring i en sekvens.",
     how: "Historie og dialekt · gjerne sekvens", preset: { cats: ["history"] } },
   { id: "dialekt", mode: "move", ico: "🗣", h: "Dialektreisen fra sør til nord", txt: "Fortell en artig historie på din dialekt der du bor, og utfordre noen du kjenner til å gjøre det samme et annet sted. Så kan andre reise gjennom landet og følge dialektene.",
@@ -3629,19 +3803,19 @@ const USE_CASES = [
   { id: "quizhytta", mode: "activity", car: true, ico: "🚗", h: "Spørrekonkurranse på vei til hytta", s: "Quiz på vei til hytta", txt: "Lag en quiz langs veien som familien hører i bilen. Still spørsmålet i ett spor og gi svaret i neste – eller bruk kodeord. Del med gjestene, og avslutt med et spor som forklarer hvor de parkerer.",
     how: "Ny sekvens · merke quiz · del med venner", preset: { cats: ["fun"], tags: ["quiz"], seq: "Quiz til hytta", vis: "friends" } },
   { id: "quizrunde", mode: "activity", ico: "❓", h: "Quizrunde i nabolaget", txt: "Lag en runde der deltakerne må gå til hver post for å høre spørsmålet. Første post står i kartet med hengelås. De neste er skjult og dukker opp én og én når forrige spørsmål er besvart.",
-    how: "Ny sekvens · post 1 «Må være der», resten «Skjult» · kodeord", preset: { access: "locked", seq: "Quizrunde", cats: ["fun"], tags: ["quiz"], radius: 30 } },
+    how: "Ny sekvens · post 1 «Må være der», resten «Skjult» · kodeord", preset: { access: "locked", seq: "Quizrunde", cats: ["fun"], tags: ["quiz"], radius: 30, vis: "friends" } },
   { id: "rebus", mode: "activity", ico: "🗝", h: "Rebusløp med gjemte spor", s: "Rebusløp med tidtaking", txt: "Gjem postene som skjulte spor i en sekvens. Hver post gir et hint og ber om et kodeord før neste post dukker opp. Slå på tidtaking og se hvem som er raskest.",
-    how: "Ny sekvens med tidtaking · post 1 «Må være der», resten «Skjult» · kodeord", preset: { access: "locked", seq: "Rebusløp", timed: true, cats: ["fun"], tags: ["rebus"], radius: 30 } },
+    how: "Ny sekvens med tidtaking · post 1 «Må være der», resten «Skjult» · kodeord", preset: { access: "locked", seq: "Rebusløp", timed: true, cats: ["fun"], tags: ["rebus"], radius: 30, vis: "friends" } },
   { id: "bursdag", mode: "activity", ico: "🎂", h: "Bursdags-skattejakt", txt: "Gjem postene rundt huset eller i parken. Sett til-dato samme dag, så forsvinner sporene av seg selv etter festen.",
     how: "Ny sekvens · skjulte poster · venner · til-dato i dag", preset: { cats: ["fun"], seq: "Skattejakt", access: "locked", vis: "friends", radius: 25, validDays: 0 } },
   { id: "uteskole", mode: "activity", ico: "🎒", h: "Uteskole og natursti", txt: "Læreren lager poster med spørsmål og kodeord langs en sti, og klassen går sammen og svarer. Del med venner – barns stemmer bør ikke ligge åpent for alle.",
     how: "Natur eller historie · ny sekvens · kodeord · venner", preset: { cats: ["nature"], seq: "Natursti", access: "locked", vis: "friends", radius: 30 } },
   { id: "spraak", mode: "activity", ico: "🌍", h: "Språkquiz", txt: "Post 1 på norsk, de neste på språket som skal læres. Fint når du vil lære hva ting heter mens du ser dem.",
-    how: "Ny sekvens · post 1 på norsk · velg språk per post", preset: { cats: ["fun"], tags: ["språk"], seq: "Språkquiz", access: "locked", radius: 30 } },
+    how: "Ny sekvens · post 1 på norsk · velg språk per post", preset: { cats: ["fun"], tags: ["språk"], seq: "Språkquiz", access: "locked", radius: 30, vis: "friends" } },
   { id: "firma", mode: "activity", ico: "🏁", h: "Teambuilding og firmaløp", txt: "Poster med oppgaver og tidtaking. Lagene ser resultatlisten etterpå.",
-    how: "Ny sekvens med tidtaking · kodeord", preset: { cats: ["fun"], seq: "Firmaløp", timed: true, access: "locked", radius: 30 } },
+    how: "Ny sekvens med tidtaking · kodeord", preset: { cats: ["fun"], seq: "Firmaløp", timed: true, access: "locked", radius: 30, vis: "friends" } },
   { id: "regatta", mode: "activity", sea: true, ico: "⛵", h: "SoundPin-regatta", txt: "Legg ut spor som merker båtene må innom i rekkefølge. Del erfaringer om farvannet ved hvert merke – strøm, grunner, gode ankringsplasser. Tiden går fra første til siste merke, gjerne med tidsfrist.",
-    how: "Ny sekvens med tidtaking · radius fra 20 m · merke seiling", preset: { seq: "Regatta", timed: true, cats: ["nature"], tags: ["seiling"], radius: 50 } }
+    how: "Ny sekvens med tidtaking · radius fra 20 m · merke seiling", preset: { seq: "Regatta", timed: true, cats: ["nature"], tags: ["seiling"], radius: 50, vis: "friends" } }
 ];
 const ucById = id => USE_CASES.find(u => u.id === id);
 let tipsReady = false;               // sporene og eksempelvalgene er lastet (10.4)
@@ -3756,7 +3930,7 @@ function tryUseCase(u) {
   const p = u.preset || {};
   (p.cats || []).filter(c => c !== "official" || canOfficial()).forEach(c => R.cats.add(c)); renderCats();
   if (p.tags) $("rec-tags").value = p.tags.join(", ");
-  if (p.vis) setVis(p.vis === "public" && !canPublic() ? "public" : p.vis);
+  if (p.vis) setVis(p.vis);
   if (p.access) setAccess(p.access);
   if (p.radius) setRadius(p.radius);
   if (p.validDays != null) { $("rec-to").value = isoDate(Date.now() + p.validDays * DAY); }
@@ -3853,7 +4027,7 @@ $("upd").onclick = () => {
   const q = new URLSearchParams(location.search); q.set("v", newVersion.replace(/\D/g, "")); q.set("t", Date.now().toString(36));
   location.href = location.pathname + "?" + q.toString();
 };
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkVersion(); idlePause(); } });
 setInterval(() => checkVersion(), 30 * 60000);
 window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
 
@@ -3864,7 +4038,7 @@ window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
   const qs0 = new URLSearchParams(location.search);
   if (qs0.has("intro")) store.set("sp-intro-off", false);            // ?intro tvinger fram introduksjonen
   if (run && Date.now() - (run.start || 0) > 12 * 3600e3) { run = null; store.set("sp-run", null); }   // gamle løp glemmes
-  if (activeSeq && Date.now() - (activeSeq.start || 0) > 12 * 3600e3) { activeSeq = null; store.set("sp-active-seq", null); }   // og gamle sekvenser
+  if (activeSeq?.test && Date.now() - (activeSeq.start || 0) > 12 * 3600e3) { activeSeq = null; store.set("sp-active-seq", null); }   // og gamle tester (vanlige sekvenser settes på pause)
   const introOff = store.get("sp-intro-off", false) === true;
   console.info("Oppstart", { versjon: APP_VERSION, introOff, run: !!run, search: location.search });
   if (!qs0.get("pin") && !qs0.get("venn")) {
@@ -3872,7 +4046,7 @@ window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
     catch (e) { console.error(e); toast("Introduksjonen feilet: " + e.message, 8000); }
   }
   await loadAll();
-  renderRun();
+  idlePause(); renderRun();
   const id = new URLSearchParams(location.search).get("pin");
   const openPin = () => { const t = id && byId.get(id); if (t) { map.setView([t.lat, t.lng], 16); play(t); return true; } return false; };
   openPin();

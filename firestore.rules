@@ -1,5 +1,5 @@
 rules_version = '2';
-// SoundPin – Firestore-regler (versjon 12)
+// SoundPin – Firestore-regler (versjon 13)
 // Limes inn i Firebase-konsollen: Build → Firestore Database → Rules → Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -139,7 +139,8 @@ service cloud.firestore {
       allow read: if resource.data.visibility == 'public'
         || (signedIn() && (resource.data.creator == request.auth.uid
                            || request.auth.uid in resource.data.allowed))
-        || isVerifier();
+        // Verifikatorer og admin ser spor som er delt, men ikke private: dem er det bare eieren som kan lese (versjon 13)
+        || (resource.data.visibility in ['friends', 'public'] && isVerifier());
       allow create: if realUser()
         && request.resource.data.creator == request.auth.uid
         && request.resource.data.visibility in ['private', 'friends', 'public']
@@ -153,14 +154,16 @@ service cloud.firestore {
       allow update: if (realUser() && resource.data.creator == request.auth.uid
                         && request.resource.data.creator == resource.data.creator
                         && request.resource.data.label == resource.data.label
-                        && request.resource.data.get('review', null) == resource.data.get('review', null)
+                        // Eieren kan sende et spor til godkjenning eller trekke det tilbake, men ikke godkjenne det selv (versjon 13)
+                        && (request.resource.data.get('review', null) == resource.data.get('review', null)
+                            || (request.resource.data.get('review', null) in [null, 'pending'] && request.resource.data.visibility != 'public'))
                         && request.resource.data.get('archived', false) == resource.data.get('archived', false)
                         && request.resource.data.get('creatorName', null) == resource.data.get('creatorName', null)
                         && request.resource.data.get('creatorIcon', null) == resource.data.get('creatorIcon', null)
                         && (request.resource.data.visibility != 'public' || canPublic())
                         && okRadius(request.resource.data) && okAccess(request.resource.data) && okCats(request.resource.data))
                     // Verifikatorer og admin: godkjenne, avvise, verifisere og trekke tilbake
-                    || (isVerifier()
+                    || (isVerifier() && resource.data.visibility != 'private'
                         && request.resource.data.diff(resource.data).affectedKeys()
                              .hasOnly(['label', 'visibility', 'review', 'reviewNote', 'reviewedBy', 'reviewedAt', 'loud'])
                         && request.resource.data.label in ['local', 'verified']
@@ -171,16 +174,16 @@ service cloud.firestore {
                         && request.resource.data.pendingEdit is map
                         && request.resource.data.pendingEdit.keys().hasOnly(editFields()))
                     // Verifikatorer og admin: godkjenne eller avvise en endring
-                    || (isVerifier()
+                    || (isVerifier() && resource.data.visibility != 'private'
                         && request.resource.data.diff(resource.data).affectedKeys()
                              .hasOnly(editFields().concat(['pendingEdit', 'editAt', 'reviewNote', 'reviewedBy', 'reviewedAt']))
                         && !('pendingEdit' in request.resource.data)
                         && okRadius(request.resource.data) && okAccess(request.resource.data) && okCats(request.resource.data))
                     // Admin: arkivere (skjule) og gjenopprette rett fra kartet
-                    || (isAdmin()
+                    || (isAdmin() && resource.data.visibility != 'private'
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived', 'reviewedBy', 'reviewedAt'])
                         && request.resource.data.archived is bool);
-      allow delete: if (realUser() && resource.data.creator == request.auth.uid) || isAdmin();
+      allow delete: if (realUser() && resource.data.creator == request.auth.uid) || (isAdmin() && resource.data.visibility != 'private');
     }
 
     // ---- Lyttescore ----

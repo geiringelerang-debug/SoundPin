@@ -2,6 +2,19 @@
 
 En tjeneste som leser opp historier om nærmiljøet mens du beveger deg ute.
 
+## Versjon 13 (22. desember 2026)
+
+- **«Bare meg» er standard** for nye spor. Etter lagring spør appen om sporet skal deles: med alle venner, bare utvalgte (`to`) eller alle. Egne spor i kartet merkes 🔒, 👥 eller 🌍.
+- **Private spor er stengt for alle andre, også admin og verifikatorer** (`firestore.rules`). Admin ser bare antallet (`counts` i `sp_users`, ført av eierens egen app).
+- **Mine / Venner / Alle** øverst velger hvilke spor kartet viser.
+- **Delt med meg** i profilen, med tall på profilknappen for spor som er delt med deg spesielt.
+- **Sekvenser:** poster spilles av seg selv bare én gang. Bare én sekvens er i gang; starter en annen, eller går det en time, settes den på pause. «Fortsett» og «Start på nytt».
+- **Tale fra tekst er fjernet.** Gamle tekstspor spilles ikke, men eieren kan lese dem inn under Rediger.
+- **Aktivitetsoversikt** i «Brukere og roller»: sist aktiv, antall spor og antall lyttinger.
+- **Beskjed til eieren** når et spor er tatt ned, avvist eller satt tilbake. E-post krever oppsett, se `functions/README.md`.
+
+**Publiser `firestore.rules` før appen**, ellers stemmer ikke løftet om at bare eieren har tilgang.
+
 ## Versjon 9 (25. november 2026)
 
 - **Dagens tips:** hver gang appen åpnes, vises ett bruksområde med «▶ Hør et eksempel» og «Prøv selv». Tipsene kommer på rundgang, og hilsenen kommer oftere. Tipsene kan slås av under «?».
