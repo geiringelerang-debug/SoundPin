@@ -1,17 +1,20 @@
 # E-postvarsel til eieren
 
-Sender e-post når et spor tas ned, avvises, skjules etter melding eller settes tilbake. Går bare til bekreftede e-postadresser.
+Sender e-post når et spor tas ned, avvises, skjules etter melding eller settes tilbake. Går bare til bekreftede e-postadresser. Avsender er geiringelerang@gmail.com, og svar havner der. Gmail tillater rundt 500 e-poster i døgnet.
 
-Før oppsett trengs en e-postkonto som kan sende via SMTP. Avsenderdomenet bør ha SPF og DKIM, ellers havner e-posten lett i søppelpost.
+## Oppsett
 
-Kjør i Google Cloud Shell, innlogget som eieren av prosjektet:
+1. Google-kontoen må ha totrinnsbekreftelse. Lag et app-passord på https://myaccount.google.com/apppasswords (navn: SoundPin). Det er 16 tegn.
+2. Kjør i Google Cloud Shell, innlogget som eieren av prosjektet:
 
 ```
 git clone https://github.com/geiringelerang-debug/SoundPin && cd SoundPin
 npm --prefix functions install
 npx firebase-tools login --no-localhost
-npx firebase-tools functions:secrets:set SMTP_URL --project soundpin-50207
+npx firebase-tools functions:secrets:set GMAIL_APP_PASSWORD --project soundpin-50207
 npx firebase-tools deploy --only functions --project soundpin-50207
 ```
 
-`SMTP_URL` har formen `smtps://bruker:passord@server:465`. Spesialtegn i brukernavn og passord må URL-kodes (`@` blir `%40`). Verdien lagres i Secret Manager, aldri i repoet. Ved utrulling spør verktøyet om `MAIL_FROM`, f.eks. `SoundPin <post@dittdomene.no>`.
+Den fjerde kommandoen spør etter passordet. Lim det inn der, aldri i repoet eller i en melding. Feiler den siste kommandoen første gang med beskjed om tillatelser for Eventarc, vent noen minutter og kjør den på nytt.
+
+App-passordet kan trekkes tilbake når som helst på samme side.
