@@ -718,7 +718,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "13.0";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "13.1";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -2037,6 +2037,8 @@ async function signInEmail(email, pass, create) {
     if (create) {
       if (user && user.isAnonymous) await fb.linkWithCredential(user, fb.EmailAuthProvider.credential(email, pass));
       else await fb.createUserWithEmailAndPassword(fb.auth, email, pass);
+      // Bekreftelse av adressen: uten den får ikke brukeren beskjed på e-post om sporene sine (13.1)
+      if (!fb.auth.currentUser?.emailVerified) fb.sendEmailVerification(fb.auth.currentUser).then(() => setTimeout(() => toast(`Vi har sendt en e-post til ${email}. Trykk på lenken der for å bekrefte adressen.`, 8000), 3000)).catch(e => console.warn("Bekreftelse ikke sendt", e.code || e));
     } else await fb.signInWithEmailAndPassword(fb.auth, email, pass);
   } catch (e) {
     if (create && ["auth/email-already-in-use", "auth/credential-already-in-use"].includes(e.code)) {
@@ -2111,6 +2113,18 @@ async function syncUnlocks() {
   } catch (e) { console.warn("Opplåsinger ikke synket", e); }
 }
 // E-posten lagres for seg (sp_emails), så bare admin og brukeren selv kan lese den. Brukes i «Brukere og roller».
+// Er adressen bekreftet siden sist? Da oppdateres kontoen uten at man må logge inn på nytt (13.1)
+async function checkVerified() {
+  if (!isReal() || !user.email || user.emailVerified) return;
+  const u = user;
+  try {
+    await fb.reload(u);
+    if (!u.emailVerified || user !== u) return;
+    await u.getIdToken(true);
+    saveEmail(); $("pf-unver")?.remove(); toast("E-postadressen er bekreftet.", 4000);
+    await claimLegacy(); await loadAll();
+  } catch (e) { console.info("Bekreftelse ikke sjekket", e.code || e); }
+}
 function saveEmail() {
   if (!isReal() || !user.email) return;
   fb.setDoc(fb.doc(fb.db, "sp_emails", user.uid), { email: user.email.toLowerCase(), verified: !!user.emailVerified, at: Date.now() })
@@ -2258,7 +2272,7 @@ function openProfile() {
       <label for="pf-name">Navn som vises på sporene dine</label><input type="text" id="pf-name" value="${esc(profile?.name || "")}" maxlength="60">
       <label>Eget ikon i kartet</label><input type="file" id="pf-file" accept="image/*">
       <div class="hint">Nye spor er det bare du som kan se og høre. ${role() === "user" ? "Du kan dele dem med venner, eller med alle etter godkjenning." : "Du kan dele dem med venner eller med alle."}</div>
-      ${ADMIN_EMAILS.includes((user.email || "").toLowerCase()) && !user.emailVerified && !isAdmin() ? `<div class="hint" style="color:#c00">E-posten er ikke bekreftet ennå, så administratortilgangen er ikke aktiv. <a href="#" id="pf-verify">Send bekreftelse</a> og logg inn på nytt etterpå.</div>` : ""}
+      ${user.email && !user.emailVerified ? `<div class="hint" id="pf-unver" style="color:#c00">E-postadressen er ikke bekreftet, så du får ikke beskjed på e-post om sporene dine.${ADMIN_EMAILS.includes(user.email.toLowerCase()) && !isAdmin() ? " Administratortilgangen er heller ikke aktiv." : ""} <a href="#" id="pf-verify">Send bekreftelse</a></div>` : ""}
       <label>Avstand før spor spilles av</label>
       <div class="seg" id="pf-scale"><button data-s="near">Nær</button><button data-s="normal">Normal</button><button data-s="wide">Vid</button></div>
       <div class="hint">Skalerer radiusen på alle spor (unntatt spor som krever at du er der).</div>
@@ -2293,9 +2307,10 @@ function openProfile() {
     $("pf-scale").onclick = e => { const v = e.target.dataset.s; if (!v) return; radiusScale = v; store.set("sp-radius-scale", v); seg("pf-scale", "s", v); };
     if ($("pf-verify")) $("pf-verify").onclick = async e => {
       e.preventDefault();
-      try { await fb.sendEmailVerification(user); toast("Bekreftelse er sendt. Trykk på lenken i e-posten, og logg inn på nytt.", 6000); } catch (er) { toast("Feil: " + (er.code || er.message)); }
+      try { await fb.sendEmailVerification(user); toast(`Bekreftelse er sendt til ${user.email}. Trykk på lenken i e-posten, og kom tilbake hit. Sjekk søppelposten også.`, 9000); } catch (er) { toast("Feil: " + (er.code || er.message)); }
     };
     if (isVerifier()) renderAdmin();
+    checkVerified();
   }
   $("pf-close").onclick = () => $("prof-bg").classList.remove("show");
   $("prof-bg").classList.add("show"); box.scrollTop = 0;
@@ -4027,7 +4042,7 @@ $("upd").onclick = () => {
   const q = new URLSearchParams(location.search); q.set("v", newVersion.replace(/\D/g, "")); q.set("t", Date.now().toString(36));
   location.href = location.pathname + "?" + q.toString();
 };
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkVersion(); idlePause(); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkVersion(); idlePause(); checkVerified(); } });
 setInterval(() => checkVersion(), 30 * 60000);
 window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
 
