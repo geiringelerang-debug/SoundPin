@@ -718,7 +718,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "13.1";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "13.2";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -1313,7 +1313,7 @@ setNight(); setInterval(setNight, 10 * 60000);
 function showLocked(t) {
   $("p-name").textContent = t.title || "Låst spor";
   $("p-desc").textContent = "";
-  const d = me ? ` Du er ${fmtDist(dist(me, t))} unna.` : " Slå på gå-modus så appen vet hvor du er.";
+  const d = me ? ` Du er ${fmtDist(dist(me, t))} unna.` : " Trykk 🚶 øverst når du er der, så appen vet hvor du er.";
   $("p-meta").innerHTML = `<span class="badge grey">🔒 Må være der</span><br>Dra hit for å låse opp sporet (innen ${trackRadius(t)} m).${d} Når det er låst opp, kan du høre det igjen hvor som helst og legge igjen et svar.`;
   const img = $("p-img");
   if (t.imageUrl) { img.src = t.imageUrl; img.style.display = "block"; } else { img.removeAttribute("src"); img.style.display = "none"; }
@@ -1371,7 +1371,9 @@ function renderActions(t) {
   if (t.visibility !== "private") {   // en lenke til et privat spor virker ikke for andre
     add("📣 Utfordre", () => challenge(t));
     add("🔗 Del lenke", () => shareLink(t, t.title || "SoundPin"));
-  }
+  } else if (isOwn(t)) add("🔗 Kopier lenke", () => navigator.clipboard.writeText(pinUrl(t))   // f.eks. til en QR-kode som lages før sporet deles (13.2)
+    .then(() => toast("Lenken er kopiert. Den virker først for andre når du har delt sporet med dem.", 5000))
+    .catch(() => prompt("Kopier lenken:", pinUrl(t))));
   if (!isOwn(t)) add("⚑ Meld", () => openReport(t));
   if (fb && user && !t.legacy && isVerifier()) {
     add(t.label === "verified" ? "Fjern verifisering" : "✓ Verifiser", () => setLabel(t, t.label === "verified" ? "local" : "verified"));
@@ -1447,8 +1449,9 @@ $("car-code-go").onclick = async () => {
   if (r) $("car-code").classList.remove("has"); else { $("car-code-in").value = ""; $("car-code-in").placeholder = "Ikke riktig – prøv igjen"; }
 };
 // Del en lenke til sporet via telefonens delingsmeny (eller kopier den)
+const pinUrl = t => `${location.origin}${location.pathname}?pin=${encodeURIComponent(t.id)}`;
 function shareLink(t, text) {
-  const url = `${location.origin}${location.pathname}?pin=${encodeURIComponent(t.id)}`;
+  const url = pinUrl(t);
   if (navigator.share) navigator.share({ title: t.title || "SoundPin", text, url }).catch(() => {});
   else navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast("Teksten og lenken er kopiert – lim den inn i en melding.", 4000)).catch(() => {});
 }
@@ -2088,6 +2091,7 @@ async function afterSignIn() {
   await syncPub(); applyPubs(tracks); render();
   syncFriendAccess();
   syncCounts(); expiryNotice(); moderationNotice(); idlePause();
+  openPin({ final: true });
 }
 // Varsel til eieren noen dager før et spor utløper (én gang per dag)
 const EXPIRY_WARN_DAYS = 3;
@@ -2483,6 +2487,7 @@ async function renderAdmin() {
     ${isAdmin() ? `<label>Brukere og roller</label>
       <div class="hint">Her står alle som har logget inn i appen. Folk som spilte inn i den gamle appen, står under <b>Eiere av arkivspor</b> til de logger inn med e-posten du har lagt inn der.</div>
       <div class="row" style="margin-top:.3rem"><input type="text" id="ad-usearch" placeholder="Søk på navn eller e-post" style="flex:1"><button id="ad-owners">👥 Eiere av arkivspor</button></div>
+      <div id="ad-anon" style="font-size:.85rem; margin:.5rem 0 .2rem">Uregistrerte: henter …</div>
       <div id="ad-users" class="hint">Laster …</div><label>⚑ Meldinger</label><div id="ad-reports" class="hint">Laster …</div>
       <label>Skjulte merker</label><div class="hint">Upassende merker forsvinner fra ordskyen og fra forslagene.</div><div id="ad-merker"></div>
       <div class="row" style="margin-top:.3rem"><input type="text" id="ad-merke" placeholder="merke"><button id="ad-merke-go">Skjul</button></div>` : ""}`;
@@ -2575,6 +2580,18 @@ async function renderAdminUsers() {
     const [all, ex, fr, pu] = await Promise.all([cnt(ev, me_), cnt(ev, me_, fb.where("example", "==", true)), cnt(tr, by, fb.where("visibility", "==", "friends")), cnt(tr, by, fb.where("visibility", "==", "public"))]);
     return { listens: all - ex, shared: fr + pu };
   };
+  // Lytting uten konto (13.2): alle avspillinger minus dem fra registrerte. Lyttere er et anslag, siden samme person får ny ID på en annen telefon.
+  const anonymous = async sums => {
+    const el = $("ad-anon"), ev = fb.collection(fb.db, "sp_events"), known = new Set(us.map(d => d.id));
+    try {
+      const [all, ex, week, reg] = await Promise.all([cnt(ev), cnt(ev, fb.where("example", "==", true)),
+        fb.getDocs(fb.query(ev, fb.where("at", ">=", Date.now() - 7 * DAY), fb.orderBy("at", "desc"), fb.limit(2000))), Promise.all(sums)]);
+      const w = week.docs.map(d => d.data()).filter(x => !known.has(x.uid) && !x.example), n = Math.max(0, all - ex - reg.reduce((a, b) => a + b, 0));
+      const people = new Set(w.map(x => x.uid)).size;
+      if (el) el.innerHTML = `<b>Uregistrerte:</b> ${n} ${n === 1 ? "lytting" : "lyttinger"} i alt · ${w.length} siste 7 dager${people ? ` fra ca. ${people} ${people === 1 ? "lytter" : "lyttere"}` : ""}`;
+    } catch (e) { console.warn("Uregistrerte", e.code || e); if (el) el.textContent = "Lytting fra uregistrerte kunne ikke hentes."; }
+  };
+  const sums = [];
   const rows = us.map(d => ({ d, u: d.data(), email: emails[d.id] || "" }))
     .sort((a, b) => (a.u.name || "").localeCompare(b.u.name || "", "nb"));
   const ub = $("ad-users"); ub.innerHTML = ""; ub.className = "";
@@ -2588,11 +2605,13 @@ async function renderAdminUsers() {
     };
     ub.appendChild(r);
     const last = seenAt[d.id] ? `sist aktiv ${fmtDate(seenAt[d.id])}` : "ikke aktiv siden versjon 10";
-    activity(d.id).then(a => {
+    const act = activity(d.id); sums.push(act.then(a => a.listens));
+    act.then(a => {
       const c = u.counts, n = c ? Math.max(c.n, a.shared) : a.shared;
       r.querySelector(".act").textContent = `${last} · ${n} spor${c ? (c.priv ? `, ${c.priv} private` : "") : " delt (private telles når brukeren har åpnet versjon 13)"} · ${a.listens} ${a.listens === 1 ? "lytting" : "lyttinger"}`;
     }).catch(e => { console.warn("Aktivitet", e.code || e); r.querySelector(".act").textContent = last; });
   });
+  anonymous(sums);
   // Lagt inn under Eiere, men ikke logget inn ennå
   const waiting = {};
   Object.entries(claims).forEach(([lu, em]) => { if (!legacyOwners[lu]?.linkedUid) waiting[em] = (waiting[em] || 0) + (counts[lu] || 0); });
@@ -4046,6 +4065,26 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 setInterval(() => checkVersion(), 30 * 60000);
 window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
 
+// ================= Lenke til et spor (?pin=, også fra QR-kode) =================
+// Prøves på nytt når sporene er hentet og etter innlogging. final: alt brukeren har tilgang til er lastet, så da forklares det hvorfor sporet ikke åpnes (13.2).
+let pinId = new URLSearchParams(location.search).get("pin");
+function openPin({ final = false } = {}) {
+  if (!pinId) return;
+  const t = byId.get(pinId);
+  if (t) {
+    pinId = null;
+    if (!isOwn(t) && notYet(t)) { toast(`🎁 Sporet åpner ${fmtDate(t.validFrom)}. Prøv lenken igjen da.`, 9000); return; }
+    if (!isOwn(t) && expired(t)) { toast(`Sporet gjaldt til ${fmtDate(t.validTo)}.`, 7000); return; }
+    map.setView([t.lat, t.lng], 16); play(t);
+    return;
+  }
+  if (!final) return;
+  if (!isReal()) {   // pinId beholdes, så sporet åpnes etter innlogging
+    openProfile();
+    $("prof").insertAdjacentHTML("afterbegin", '<div class="uc" id="pin-login" style="background:#fff6f2; border-color:#f3c9b9; margin:0 0 .8rem"><b>🔒 Logg inn for å åpne sporet</b><p style="margin:.3rem 0 0">Sporet er bare delt med noen få. Logg inn, så åpnes det hvis det er delt med deg.</p></div>');
+  } else { pinId = null; toast(`Sporet er ikke delt med deg, eller det finnes ikke lenger. Du er logget inn som ${profile?.name || user.email}.`, 9000); }
+}
+
 // ================= Oppstart =================
 (async () => {
   setTimeout(() => checkVersion(true), 4000);
@@ -4062,8 +4101,6 @@ window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
   }
   await loadAll();
   idlePause(); renderRun();
-  const id = new URLSearchParams(location.search).get("pin");
-  const openPin = () => { const t = id && byId.get(id); if (t) { map.setView([t.lat, t.lng], 16); play(t); return true; } return false; };
   openPin();
   try {
     if (await initFirebase()) {
@@ -4077,7 +4114,7 @@ window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
         if (!u) { try { await fb.signInAnonymously(fb.auth); } catch (e) { console.warn("Anonym innlogging feilet", e); await loadAll(); } return; }
         const changed = !user || user.uid !== u.uid;
         user = u;
-        if (changed) { await afterSignIn(); if (!current) openPin(); if (!isReal()) await loadAll(); }
+        if (changed) { await afterSignIn(); if (!isReal()) { await loadAll(); openPin({ final: true }); } }
       });
     }
   } catch (e) { console.warn("Firebase kunne ikke startes", e); }
