@@ -719,7 +719,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "13.3";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "13.4";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -4011,7 +4011,7 @@ function pickTip() {
 }
 function showTeaser() {
   if (TS.shown || store.get("sp-tips-off", false) || run || activeSeq || $("spw-guide").classList.contains("show")) return;
-  const q = new URLSearchParams(location.search); if (q.get("pin") || q.get("venn")) return;
+  if (startPin || new URLSearchParams(location.search).get("venn")) return;
   TS.shown = true;
   const u = TS.u = pickTip();
   $("ts-i").textContent = u.ico; $("ts-h").textContent = u.h; $("ts-t").textContent = u.txt;
@@ -4081,7 +4081,16 @@ window.addEventListener("pagehide", () => { if (playSess) endPlay("other"); });
 
 // ================= Lenke til et spor (?pin=, også fra QR-kode) =================
 // Prøves på nytt når sporene er hentet og etter innlogging. final: alt brukeren har tilgang til er lastet, så da forklares det hvorfor sporet ikke åpnes (13.2).
-let pinId = new URLSearchParams(location.search).get("pin");
+const startPin = new URLSearchParams(location.search).get("pin");
+// Et ikon på Hjem-skjermen kan være laget fra en QR-lenke og beholder den adressen. Da åpnes sporet bare første gang (13.4).
+const fromIcon = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+let pinId = fromIcon && store.get("sp-pin-opened", []).includes(startPin) ? null : startPin;
+// Sporet fjernes fra adressen når det er åpnet, så det ikke kommer opp igjen hver gang siden lastes på nytt (13.4)
+function pinOpened(id) {
+  store.set("sp-pin-opened", [...new Set([...store.get("sp-pin-opened", []), id])].slice(-50));
+  const q = new URLSearchParams(location.search); q.delete("pin");
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+}
 function openPin({ final = false } = {}) {
   if (!pinId) return;
   const t = byId.get(pinId);
@@ -4089,7 +4098,7 @@ function openPin({ final = false } = {}) {
     pinId = null;
     if (!isOwn(t) && notYet(t)) { toast(`🎁 Sporet åpner ${fmtDate(t.validFrom)}. Prøv lenken igjen da.`, 9000); return; }
     if (!isOwn(t) && expired(t)) { toast(`Sporet gjaldt til ${fmtDate(t.validTo)}.`, 7000); return; }
-    map.setView([t.lat, t.lng], 16); play(t, { link: true });
+    map.setView([t.lat, t.lng], 16); play(t, { link: true }); pinOpened(t.id);
     return;
   }
   if (!final) return;
