@@ -413,6 +413,7 @@
     <h2 id="p-name"></h2>
     <p id="p-desc"></p>
     <div class="meta" id="p-meta"></div>
+    <button id="p-start" class="primary" style="display:none; width:100%; padding:.9rem; margin:.5rem 0; font-size:1.1rem; font-weight:700">▶ Trykk for å høre</button>
     <audio id="audio" controls preload="none"></audio>
     <div class="code" id="p-code" style="display:none"></div>
     <div class="actions" id="p-actions"></div>
@@ -718,7 +719,7 @@ const DAY = 864e5;
 const TARGET_LOUD = -16;            // mål (LUFS), som podkaster og strømmetjenester
 const GAIN_MIN_DB = -12, GAIN_MAX_DB = 18;
 const ARCHIVE_NAME = "SoundPin-arkivet";
-const APP_VERSION = "13.2";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
+const APP_VERSION = "13.3";           // vises i bruksområdene, så det er lett å se hvilken versjon telefonen har lastet
 
 // ================= Tilstand =================
 const store = {
@@ -1207,6 +1208,7 @@ async function probeCors(url) {
 // Lydgraf: <audio> → forsterker → begrenser (mot skurring) → høyttaler. Lages første gang brukeren starter et spor.
 function ensureAudioGraph() {
   if (ag || !corsOk || !window.AudioContext) return;
+  if (audio.getAttribute("src") && audio.crossOrigin !== "anonymous") return;   // sporet er hentet uten CORS: lydgrafen ville gjort det stumt (13.3)
   try {
     const ctx = new AudioContext();
     const src = ctx.createMediaElementSource(audio);
@@ -1217,6 +1219,10 @@ function ensureAudioGraph() {
     ag = { ctx, gain };
   } catch (e) { console.warn("Web Audio ikke tilgjengelig", e); }
 }
+// iPhone: lydgrafen kan være i dvale når avspillingen startes med avspillerens egen knapp. Vekkes ved hvert trykk og når noe spilles (13.3).
+function wakeAudio() { if (ag && ag.ctx.state !== "running") ag.ctx.resume().catch(() => {}); }
+["touchend", "click"].forEach(e => document.addEventListener(e, wakeAudio, { capture: true, passive: true }));
+audio.addEventListener("play", wakeAudio);
 function applyGain(t) {
   const g = Math.pow(10, gainDb(t) / 20);
   ensureAudioGraph();
@@ -1242,12 +1248,14 @@ async function measureLoudness(buf) {
   return Math.round((db(v) - 0.7) * 10) / 10;
 }
 // auto: spilt av gå-/bilmodus. Et nytt spor valgt av brukeren mens et annet spilles, er et bevisst avbrudd.
-function play(t, { auto = false } = {}) {
+// link: åpnet fra en lenke eller QR-kode. Uten et trykk får ikke iPhone spille lyd, så da vises en stor startknapp i stedet (13.3).
+function play(t, { auto = false, link = false } = {}) {
   if (playSess && playSess.t !== t) endPlay(auto ? "replaced" : "switched");
   stopAll();
   clearTimeout(closeTimer); lingerUntil = 0;
   current = t;
   armed.set(t.id, false);
+  $("p-start").style.display = "none";
   if (!isUnlocked(t)) return showLocked(t);
   $("p-name").textContent = t.title || "Uten navn";
   $("p-desc").textContent = t.desc || "";
@@ -1270,12 +1278,17 @@ function play(t, { auto = false } = {}) {
   const img = $("p-img");
   if (t.imageUrl) { img.src = t.imageUrl; img.style.display = "block"; } else { img.removeAttribute("src"); img.style.display = "none"; }
   $("player").classList.add("show"); document.body.classList.add("has-player");
-  audio.style.display = "block";
-  if (corsOk) audio.crossOrigin = "anonymous";
-  applyGain(t);
-  audio.src = t.audioUrl;
-  lastProgress = Date.now();
-  audio.play().catch(() => {});
+  if (link) {
+    audio.style.display = "none"; audio.removeAttribute("src");
+    $("p-start").style.display = "block"; $("p-start").onclick = () => play(t);
+  } else {
+    audio.style.display = "block";
+    if (corsOk) audio.crossOrigin = "anonymous";
+    applyGain(t);
+    audio.src = t.audioUrl;
+    lastProgress = Date.now();
+    audio.play().catch(() => {});
+  }
   renderActions(t); renderReplies(t); renderCode(t);
   setCarNow(t);
   if (!walking) map.panTo([t.lat, t.lng]);
@@ -1395,6 +1408,7 @@ function renderActions(t) {
 }
 // Spill av samme spor fra starten, uten å lukke spilleren
 function replay(t) {
+  if (!audio.getAttribute("src")) return play(t);   // åpnet fra en lenke og ikke startet ennå (13.3)
   clearTimeout(closeTimer); lingerUntil = needsAnswer(t) ? Infinity : 0;
   audio.currentTime = 0; audio.play().catch(() => {});
 }
@@ -4075,7 +4089,7 @@ function openPin({ final = false } = {}) {
     pinId = null;
     if (!isOwn(t) && notYet(t)) { toast(`🎁 Sporet åpner ${fmtDate(t.validFrom)}. Prøv lenken igjen da.`, 9000); return; }
     if (!isOwn(t) && expired(t)) { toast(`Sporet gjaldt til ${fmtDate(t.validTo)}.`, 7000); return; }
-    map.setView([t.lat, t.lng], 16); play(t);
+    map.setView([t.lat, t.lng], 16); play(t, { link: true });
     return;
   }
   if (!final) return;
